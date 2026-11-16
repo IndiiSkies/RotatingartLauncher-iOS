@@ -33,6 +33,15 @@ SDL_DECLSPEC bool RAL_DrawableSize(int *width, int *height)
     return window && SDL_GetWindowSizeInPixels(window, width, height);
 }
 
+SDL_DECLSPEC bool RAL_SetTextInput(bool enabled)
+{
+    SDL_Window *window = GameWindow();
+    if (!window) {
+        return false;
+    }
+    return enabled ? SDL_StartTextInput(window) : SDL_StopTextInput(window);
+}
+
 SDL_DECLSPEC void RAL_SendBinding(int binding, bool down)
 {
     SDL_Window *window = GameWindow();

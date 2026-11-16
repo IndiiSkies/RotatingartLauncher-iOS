@@ -13,6 +13,15 @@ internal static class TerrariaCompatibility
     // Terraria 1.4.5.6 for macOS, Steam build 22266454.
     private const string SupportedExecutableHash = "BB3BC934282F14C5FB53C1C97565784EACA29A6F97A692B984163A2CB5AB85BA";
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The imported game is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The text state belongs to the imported game.")]
+    public static Func<bool> TrackTextInput(Assembly assembly)
+    {
+        var input = assembly.GetType("Terraria.GameInput.PlayerInput", throwOnError: true)!;
+        var writingText = input.GetField("WritingText", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
+        return () => writingText.GetValue(null) is true;
+    }
+
     public static byte[]? PrepareExecutable(string path)
     {
         if (!Path.GetFileName(path).Equals("Terraria.exe", StringComparison.OrdinalIgnoreCase))

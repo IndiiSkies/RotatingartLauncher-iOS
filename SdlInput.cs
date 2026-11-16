@@ -21,6 +21,10 @@ internal static class SdlInput
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool DrawableSize(out int width, out int height);
 
+    [DllImport("__Internal", EntryPoint = "RAL_SetTextInput")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool SetTextInput([MarshalAs(UnmanagedType.I1)] bool enabled);
+
     [DllImport("__Internal", EntryPoint = "RAL_SendBinding")]
     internal static extern void Send(int binding, [MarshalAs(UnmanagedType.I1)] bool down);
 

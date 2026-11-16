@@ -21,9 +21,12 @@ internal sealed class GameControls : IDisposable
     private readonly bool controllerAim;
     private TouchSurface? surface;
     private UIView? gameView;
+    private bool textInputActive;
+    private long lastTextInputRequest;
 
     public Action? UpdateDisplay { get; set; }
     public Func<TouchScene>? ReadTouchScene { get; set; }
+    public Func<bool>? ReadTextInput { get; set; }
     public Func<(double X, double Y)>? ReadAimOrigin { get; set; }
     public Action? TogglePauseMenu { get; set; }
     public Action<UIEdgeInsets, CGSize>? ApplyHudInsets { get; set; }
@@ -38,7 +41,11 @@ internal sealed class GameControls : IDisposable
             .Select(name => SdlInput.Parse(profile.Get($"Controller {name}"))).ToArray();
         controllerAim = profile.Get("Stick") == "Mouse aim";
         backgroundObserver = NSNotificationCenter.DefaultCenter.AddObserver(
-            UIApplication.WillResignActiveNotification, _ => Release());
+            UIApplication.WillResignActiveNotification, _ =>
+            {
+                Release();
+                StopTextInput();
+            });
         timer = NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(1.0 / 60), _ => Update());
     }
 
@@ -59,6 +66,7 @@ internal sealed class GameControls : IDisposable
         if (view != gameView)
         {
             Release();
+            StopTextInput();
             RemoveSurface();
             gameView = view;
             if (profile.Get("Touch", "On") != "Off")
@@ -80,7 +88,35 @@ internal sealed class GameControls : IDisposable
         }
 
         surface?.SetScene(ReadTouchScene?.Invoke() ?? TouchScene.Gameplay);
+        UpdateTextInput();
         Sync();
+    }
+
+    private void UpdateTextInput()
+    {
+        if (ReadTextInput is null)
+            return;
+
+        var now = Environment.TickCount64;
+        if (ReadTextInput())
+        {
+            lastTextInputRequest = now;
+            if (!textInputActive)
+                textInputActive = SdlInput.SetTextInput(true);
+        }
+        else if (textInputActive && now - lastTextInputRequest >= 250)
+        {
+            // Terraria clears WritingText at the start of each update and
+            // sets it again when the focused field is updated or drawn.
+            StopTextInput();
+        }
+    }
+
+    private void StopTextInput()
+    {
+        if (textInputActive)
+            SdlInput.SetTextInput(false);
+        textInputActive = false;
     }
 
     private void RemoveSurface()
@@ -163,6 +199,7 @@ internal sealed class GameControls : IDisposable
         NSNotificationCenter.DefaultCenter.RemoveObserver(backgroundObserver);
         backgroundObserver.Dispose();
         Release();
+        StopTextInput();
         RemoveSurface();
     }
 
