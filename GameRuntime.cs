@@ -37,15 +37,16 @@ internal static class GameRuntime
         SetEventPump(true);
         SetHint("SDL_TOUCH_MOUSE_EVENTS", profile.Get("Touch", "On") == "Off" ? "1" : "0");
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
+        var useMetal = terrariaImage is not null && profile.Get("Renderer") != "OpenGL ES" &&
+            SdlInput.MetalAvailable();
         var renderPercent = terrariaImage is null ? 100 : profile.Get("RenderScale") switch
         {
             "50%" => 50,
             "75%" => 75,
             "Native" => 100,
-            _ => SdlInput.AutomaticRenderPercent()
+            _ => SdlInput.AutomaticRenderPercent(useMetal)
         };
-        var renderer = terrariaImage is not null && profile.Get("Renderer") != "OpenGL ES" &&
-            SdlInput.MetalAvailable() ? "Metal" : "OpenGL";
+        var renderer = useMetal ? "Metal" : "OpenGL";
         SetHint("FNA3D_FORCE_DRIVER", renderer);
         SetHint("RAL_RENDER_SCALE", (renderPercent / 100.0).ToString(CultureInfo.InvariantCulture));
         Console.WriteLine($"RAL: {renderer} at {renderPercent}% render scale");

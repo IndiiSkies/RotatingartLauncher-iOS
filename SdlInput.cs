@@ -5,7 +5,7 @@ namespace RotatingArtLauncher;
 internal static class SdlInput
 {
     [DllImport("__Internal", EntryPoint = "RAL_AutomaticRenderPercent")]
-    internal static extern int AutomaticRenderPercent();
+    internal static extern int AutomaticRenderPercent([MarshalAs(UnmanagedType.I1)] bool metal);
 
     [DllImport("__Internal", EntryPoint = "RAL_MetalAvailable")]
     [return: MarshalAs(UnmanagedType.I1)]

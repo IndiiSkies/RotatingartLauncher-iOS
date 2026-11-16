@@ -2,6 +2,7 @@
 #include "events/SDL_keyboard_c.h"
 #include "events/SDL_mouse_c.h"
 #import <UIKit/UIKit.h>
+#import <Metal/Metal.h>
 #include <TargetConditionals.h>
 
 // Use SDL's input state as well as its event queue. FNA polls both.
@@ -63,18 +64,20 @@ SDL_DECLSPEC void RAL_MovePointer(float x, float y, bool relative)
         SDL_clamp(y * height, 0.0f, (float)(height - 1)));
 }
 
-SDL_DECLSPEC int RAL_AutomaticRenderPercent(void)
+SDL_DECLSPEC int RAL_AutomaticRenderPercent(bool metal)
 {
-    return TARGET_OS_SIMULATOR ? 50 : 75;
+    return TARGET_OS_SIMULATOR ? (metal ? 100 : 50) : 75;
 }
 
 SDL_DECLSPEC bool RAL_MetalAvailable(void)
 {
+    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
 #if TARGET_OS_SIMULATOR
-    return false;
-#else
-    return SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_MSL, "metal");
+    if ([device supportsFamily:MTLGPUFamilyApple2]) {
+        return true;
+    }
 #endif
+    return [device supportsFamily:MTLGPUFamilyApple3];
 }
 
 double RAL_UIKitRenderScale(void)

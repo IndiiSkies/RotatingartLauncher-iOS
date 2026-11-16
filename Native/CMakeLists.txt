@@ -60,6 +60,23 @@ patch_sdl_render_scale("${sdl_uikit}/SDL_uikitopengles.m" "context = [[SDLEAGLCo
 patch_sdl_render_scale("${sdl_uikit}/SDL_uikitmetalview.m" "metalview = [[SDL_uikitmetalview alloc] initWithFrame:data.uiwindow.bounds")
 patch_sdl_render_scale("${sdl_uikit}/SDL_uikitwindow.m" "*w = (int)(size.width * scale);")
 
+# Simulator exposes a Metal capability set similar to Apple2. Terraria uses
+# the FNA3D feature subset and does not require SDL's normal Apple3 baseline.
+set(sdl_metal "${sdl3_SOURCE_DIR}/src/gpu/metal/SDL_gpu_metal.m")
+file(READ "${sdl_metal}" metal_source)
+if(NOT metal_source MATCHES "RAL_SIMULATOR_METAL")
+    set(family_check "hasHardwareSupport = [device supportsFamily:MTLGPUFamilyApple3];")
+    string(FIND "${metal_source}" "${family_check}" family_index)
+    if(family_index EQUAL -1)
+        message(FATAL_ERROR "SDL Metal hardware check changed")
+    endif()
+    string(REPLACE "${family_check}" [=[hasHardwareSupport = [device supportsFamily:MTLGPUFamilyApple3];
+#if TARGET_OS_SIMULATOR // RAL_SIMULATOR_METAL
+            hasHardwareSupport |= [device supportsFamily:MTLGPUFamilyApple2];
+#endif]=] metal_source "${metal_source}")
+    file(WRITE "${sdl_metal}" "${metal_source}")
+endif()
+
 file(COPY "${mojoshader_SOURCE_DIR}/" DESTINATION "${fna3d_SOURCE_DIR}/MojoShader")
 # With SDL3, the UIKit drawable is exposed as window properties. Binding
 # framebuffer 0 on iOS does not draw into the EAGL view.
