@@ -5,8 +5,8 @@
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
     <ApplicationId>com.ralaunch.ios</ApplicationId>
     <ApplicationTitle>Rotating Art Launcher</ApplicationTitle>
-    <ApplicationDisplayVersion>0.1.5</ApplicationDisplayVersion>
-    <ApplicationVersion>6</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.6</ApplicationDisplayVersion>
+    <ApplicationVersion>7</ApplicationVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseInterpreter>true</UseInterpreter>
@@ -24,7 +24,7 @@
     <BundleResource Include="Assets/**/*;LICENSE" />
   </ItemGroup>
   <PropertyGroup Condition="'$(TerrariaAotDirectory)' != ''">
-    <MtouchInterpreter>all,-Terraria</MtouchInterpreter>
+    <MtouchInterpreter>all,-Terraria,-FNA</MtouchInterpreter>
     <DefineConstants>$(DefineConstants);TERRARIA_AOT</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(TerrariaAotDirectory)' != ''">

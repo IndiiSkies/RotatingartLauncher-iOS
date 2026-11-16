@@ -42,7 +42,7 @@ Set `RAL_TERRARIA_EXE` to an absolute path to the supported macOS Steam Terraria
 RAL_TERRARIA_EXE="/absolute/path/to/Terraria.exe" ./scripts/build-ios.sh iossimulator-arm64
 ```
 
-The build stages and patches a copy of the executable, then compiles Terraria with Mono AOT. The interpreter stays enabled for imported games. The app still needs the original game folder imported for its content and selects the bundled Terraria assembly only for the supported executable hash. Build outputs are under `.artifacts/terraria-aot-build/` and contain files from your local Terraria installation.
+The build stages and patches a copy of the executable, then compiles Terraria and its matching FNA drawing library with Mono AOT. The interpreter stays enabled for imported games. The app still needs the original game folder imported for its content and selects the bundled Terraria assembly only for the supported executable hash. Build outputs are under `.artifacts/terraria-aot-build/` and contain files from your local Terraria installation.
 
 For an unsigned device build, pass `ios-arm64 -p:EnableCodeSigning=false -p:BuildIpa=true`. Build without `RAL_TERRARIA_EXE` to use the ordinary interpreter build. tModLoader and its runtime hooks still require an iOS port.
 
