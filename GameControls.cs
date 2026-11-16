@@ -21,6 +21,10 @@ internal sealed class GameControls : IDisposable
     private readonly bool controllerAim;
     private TouchSurface? surface;
     private UIView? gameView;
+    private UIButton? keyboardButton;
+    private bool keyboardOpenedManually;
+    private bool keyboardDismissed;
+    private const int KeyboardButtonHeight = 44;
     private bool textInputActive;
     private long lastTextInputRequest;
 
@@ -68,6 +72,7 @@ internal sealed class GameControls : IDisposable
             Release();
             StopTextInput();
             RemoveSurface();
+            RemoveKeyboardButton();
             gameView = view;
             if (profile.Get("Touch", "On") != "Off")
             {
@@ -77,6 +82,7 @@ internal sealed class GameControls : IDisposable
                     TogglePauseMenu is null ? null : () => pauseRequested = true);
                 view.AddSubview(surface);
             }
+            AddKeyboardButton(view);
         }
 
         UpdateDisplay?.Invoke();
@@ -92,23 +98,78 @@ internal sealed class GameControls : IDisposable
         Sync();
     }
 
+    private void AddKeyboardButton(UIView view)
+    {
+        var button = UIButton.FromType(UIButtonType.System);
+        button.TranslatesAutoresizingMaskIntoConstraints = false;
+        button.BackgroundColor = UIColor.FromRGBA(0.07f, 0.09f, 0.13f, 0.8f);
+        button.Layer.CornerRadius = 12;
+        button.SetTitleColor(UIColor.White, UIControlState.Normal);
+        button.TitleLabel!.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Semibold);
+        button.TouchUpInside += ToggleKeyboard;
+        view.AddSubview(button);
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            button.LeadingAnchor.ConstraintEqualTo(view.SafeAreaLayoutGuide.LeadingAnchor, 20),
+            button.BottomAnchor.ConstraintEqualTo(view.KeyboardLayoutGuide.TopAnchor, -8),
+            button.WidthAnchor.ConstraintEqualTo(124),
+            button.HeightAnchor.ConstraintEqualTo(KeyboardButtonHeight)
+        ]);
+        keyboardButton = button;
+        UpdateKeyboardButton();
+    }
+
+    private void RemoveKeyboardButton()
+    {
+        if (keyboardButton is not { } button)
+            return;
+        button.TouchUpInside -= ToggleKeyboard;
+        button.RemoveFromSuperview();
+        button.Dispose();
+        keyboardButton = null;
+    }
+
+    private void ToggleKeyboard(object? sender, EventArgs e)
+    {
+        if (textInputActive)
+        {
+            StopTextInput();
+            // Keep it hidden while the current in-game field still requests input.
+            keyboardDismissed = true;
+            lastTextInputRequest = Environment.TickCount64;
+        }
+        else
+        {
+            keyboardDismissed = false;
+            keyboardOpenedManually = textInputActive = SdlInput.SetTextInput(true);
+            UpdateKeyboardButton();
+        }
+    }
+
+    private void UpdateKeyboardButton()
+    {
+        var title = textInputActive ? "Hide Keyboard" : "Show Keyboard";
+        keyboardButton?.SetTitle(title, UIControlState.Normal);
+    }
+
     private void UpdateTextInput()
     {
-        if (ReadTextInput is null)
-            return;
-
         var now = Environment.TickCount64;
-        if (ReadTextInput())
+        if (ReadTextInput?.Invoke() == true)
         {
             lastTextInputRequest = now;
-            if (!textInputActive)
+            if (!textInputActive && !keyboardDismissed)
+            {
                 textInputActive = SdlInput.SetTextInput(true);
+                UpdateKeyboardButton();
+            }
         }
-        else if (textInputActive && now - lastTextInputRequest >= 250)
+        else if (now - lastTextInputRequest >= 250)
         {
-            // Terraria clears WritingText at the start of each update and
-            // sets it again when the focused field is updated or drawn.
-            StopTextInput();
+            keyboardDismissed = false;
+            // Terraria can briefly clear WritingText while a field is still active.
+            if (textInputActive && !keyboardOpenedManually)
+                StopTextInput();
         }
     }
 
@@ -117,6 +178,9 @@ internal sealed class GameControls : IDisposable
         if (textInputActive)
             SdlInput.SetTextInput(false);
         textInputActive = false;
+        keyboardOpenedManually = false;
+        keyboardDismissed = false;
+        UpdateKeyboardButton();
     }
 
     private void RemoveSurface()
@@ -201,6 +265,7 @@ internal sealed class GameControls : IDisposable
         Release();
         StopTextInput();
         RemoveSurface();
+        RemoveKeyboardButton();
     }
 
     private sealed class TouchSurface : UIView
@@ -287,7 +352,8 @@ internal sealed class GameControls : IDisposable
             var bottom = Bounds.Height - inset.Bottom - 20;
             var left = inset.Left + 20;
             var right = Bounds.Width - inset.Right - 20;
-            movement.Frame = new CGRect(left, bottom - stickSize, stickSize, stickSize);
+            var moveBottom = bottom - KeyboardButtonHeight;
+            movement.Frame = new CGRect(left, moveBottom - stickSize, stickSize, stickSize);
             aim.Frame = new CGRect(right - stickSize, bottom - stickSize, stickSize, stickSize);
 
             var actionBottom = twinStick ? bottom - stickSize - 8 : bottom;
@@ -301,7 +367,7 @@ internal sealed class GameControls : IDisposable
                 buttons[index].Layer.CornerRadius = size / 2;
             }
 
-            aimMode.Frame = new CGRect(left, bottom - stickSize - 56, 104, 46);
+            aimMode.Frame = new CGRect(left, moveBottom - stickSize - 56, 104, 46);
             aimMode.Layer.CornerRadius = 23;
             pause.Frame = new CGRect(left, inset.Top + 62, 64, 46);
             pause.Layer.CornerRadius = 23;

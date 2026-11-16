@@ -92,6 +92,11 @@ internal static partial class DesktopPatches
         }
         Disable("Terraria.Program", "InitializeConsoleOutput");
         Disable("Terraria.Main", "CheckBunny");
+        // Import compiled mods through Files. The desktop compiler requires a separate .NET Framework installation.
+        const string modCompiler = "Terraria.ModLoader.Core.ModCompile";
+        Rewrite(Method(modCompiler, "get_DeveloperMode"), Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Ret));
+        Rewrite(Method(modCompiler, "FindModSources"), Instruction.Create(OpCodes.Ldc_I4_0),
+            Instruction.Create(OpCodes.Newarr, module.TypeSystem.String), Instruction.Create(OpCodes.Ret));
         Disable("Terraria.Program", "ForceJITOnMethod");
         Rewrite(Method("Terraria.Program", "DisplayException"), Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Throw));
         var framework = Method("Terraria.ModLoader.FrameworkVersion", ".cctor");
