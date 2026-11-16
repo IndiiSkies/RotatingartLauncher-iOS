@@ -10,6 +10,16 @@ In the launcher, tap **+**, browse into a game folder and tap the checkmark. The
 
 A folder import creates a sandbox copy. Use the Files app to manage imported folders and keep saves you want to retain. The desktop games run in the launcher's process, so a game that crashes or terminates the process can close the launcher.
 
+## Controls and display
+
+Select a game in the library and tap **Controls** before playing. The launcher saves the profile with that game folder. Touch bindings and controller shortcuts accept SDL key names such as `Space`, `Left`, and `Right Shift`, or `Mouse Left`, `Mouse Middle`, and `Mouse Right`.
+
+- Hold the directional pad to move, including diagonals. Hold **Use** or **Interact** while aiming with another finger. The other buttons provide jump, inventory, quick heal, and map by default.
+- **Tap and drag** aims at the touch position and holds the left mouse button. **Aim only** lets you aim without clicking. **Trackpad** moves the pointer relative to your finger.
+- A physical keyboard, mouse, and supported controller use SDL input. Controller shortcuts can also emit keys or mouse buttons, and the right analog stick can optionally aim the mouse. Turn **On-screen controls** off to hide the overlay.
+
+The supported Terraria build requests landscape and resizes its backbuffer to match the SDL drawable in pixels after loading. The drawable can change when the window changes size.
+
 ## Build
 
 Use Xcode 26 with the iOS SDK, the .NET 10 SDK, CMake and Ninja. Select Xcode with `xcode-select` if your Mac has several Xcode installations.
@@ -34,8 +44,8 @@ For a signed ARM64 build, select a bundle identifier covered by your provisionin
 ## Compatibility
 
 - An imported FNA test game was verified on the iPhone 16 Pro simulator. It rendered with OpenGL ES 3 and returned to the launcher on exit. The ARM64 device IPA was built and inspected. Physical-device execution remains unverified.
-- The macOS Steam build of Terraria 1.4.5.6 (Steam build 22266454) has an experimental offline path. Import the `Contents/Resources` folder with the original `Terraria.exe`, `FNA.dll`, and `Content` together. The launcher verifies the exact executable hash and applies compatibility changes in memory. Steam services and desktop RGB peripheral support are unavailable in this mode.
-- The tested Terraria build passed Steam initialization, started graphics and audio, saved settings and submitted frames on the iPhone 16 Pro simulator. A visible main menu and gameplay remain unverified. Other Terraria builds, Celeste, Stardew Valley and the mod loaders remain unverified.
+- The macOS Steam build of Terraria 1.4.5.6 (Steam build 22266454) has an experimental offline path. Import the `Contents/Resources` folder with the original `Terraria.exe`, `FNA.dll`, and `Content` together. The launcher verifies the exact executable hash and applies compatibility changes in memory. Steam services, desktop RGB peripherals, and the desktop screenshot encoder are unavailable in this mode.
+- The tested Terraria build passed Steam initialization, started graphics and audio, saved settings and submitted frames on the iPhone 16 Pro simulator. The main menu was visible in the simulator. Physical-device gameplay remains unverified. Other Terraria builds, Celeste, Stardew Valley and the mod loaders remain unverified.
 - Desktop native libraries, the Android MonoMod patches, GOG downloads, EasyTier networking and the Android touch layout editor remain outside this port. SDL provides the runtime input path.
 - The loader targets pure managed executables using the app’s linked native libraries. Platform-specific services, other native dependencies, or runtime detours can require game-specific changes.
 

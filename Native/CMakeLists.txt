@@ -25,6 +25,8 @@ FetchContent_Declare(MojoShader
 FetchContent_Declare(Theorafile
     URL https://codeload.github.com/FNA-XNA/Theorafile/tar.gz/70fef0f8f38727da61039a23c7003f481f583e1c)
 FetchContent_MakeAvailable(SDL3 FAudio FNA3D MojoShader Theorafile)
+target_sources(SDL3-static PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/GameInput.m")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/GameInput.m" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 # FNA finds Content relative to SDL_GetBasePath on iOS. Let the app select
 # the imported game's directory for the session, even after SDL caches its own path.
 set(sdl_filesystem "${sdl3_SOURCE_DIR}/src/filesystem/SDL_filesystem.c")

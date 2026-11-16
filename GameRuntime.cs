@@ -23,7 +23,7 @@ internal static class GameRuntime
     private static extern void Quit();
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The project copies the .NET libraries for external games.")]
-    public static int Run(GameEntry game)
+    public static int Run(GameEntry game, InputProfile profile)
     {
         if (!Foundation.NSThread.IsMain)
             throw new InvalidOperationException("SDL games must start on the iOS main thread.");
@@ -34,22 +34,29 @@ internal static class GameRuntime
         var context = new GameLoadContext(directory, terrariaImage is not null);
         SetMainReady();
         SetEventPump(true);
-        SetHint("SDL_TOUCH_MOUSE_EVENTS", "1");
+        SetHint("SDL_TOUCH_MOUSE_EVENTS", profile.Get("Touch", "On") == "Off" ? "1" : "0");
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
         SetHint("FNA3D_FORCE_DRIVER", "OpenGL");
         SetHint("FNA3D_OPENGL_FORCE_ES3", "1");
         SetHint("RAL_GAME_ROOT", Path.EndsInDirectorySeparator(directory) ? directory : directory + "/");
         AppDomain.CurrentDomain.AssemblyResolve += context.ResolveEmbeddedDependency;
+        var previousHighDpi = Environment.GetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI");
+        if (terrariaImage is not null)
+            Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", "1");
         try
         {
+            using var controls = new GameControls(profile);
             Directory.SetCurrentDirectory(directory);
             using var patchedImage = terrariaImage is null ? null : new MemoryStream(terrariaImage, writable: false);
             var assembly = patchedImage is null
                 ? context.LoadFromAssemblyPath(game.AssemblyPath)
                 : context.LoadFromStream(patchedImage);
-            if (patchedImage is not null)
-                context.EmbeddedLibraryOwner = assembly;
             using var reflection = context.EnterContextualReflection();
+            if (patchedImage is not null)
+            {
+                context.EmbeddedLibraryOwner = assembly;
+                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly);
+            }
             var entry = assembly.EntryPoint ?? throw new InvalidOperationException("This assembly has no entry point.");
             var parameters = entry.GetParameters();
             object?[]? arguments = parameters.Length switch
@@ -64,6 +71,8 @@ internal static class GameRuntime
         {
             AppDomain.CurrentDomain.AssemblyResolve -= context.ResolveEmbeddedDependency;
             Quit();
+            if (terrariaImage is not null)
+                Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", previousHighDpi);
             SetHint("RAL_GAME_ROOT", "");
             SetEventPump(false);
             Directory.SetCurrentDirectory(previousDirectory);

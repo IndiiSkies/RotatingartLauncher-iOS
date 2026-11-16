@@ -1,0 +1,31 @@
+using System.Runtime.InteropServices;
+
+namespace RotatingArtLauncher;
+
+internal static class SdlInput
+{
+    [DllImport("__Internal", EntryPoint = "RAL_GameWindow")]
+    internal static extern IntPtr GameWindow();
+
+    [DllImport("__Internal", EntryPoint = "RAL_DrawableSize")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool DrawableSize(out int width, out int height);
+
+    [DllImport("__Internal", EntryPoint = "RAL_SendBinding")]
+    internal static extern void Send(int binding, [MarshalAs(UnmanagedType.I1)] bool down);
+
+    [DllImport("__Internal", EntryPoint = "RAL_MovePointer")]
+    internal static extern void MovePointer(float x, float y, [MarshalAs(UnmanagedType.I1)] bool relative);
+
+    [DllImport("__Internal", EntryPoint = "SDL_GetScancodeFromName")]
+    private static extern int GetScancode([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+    public static int Parse(string name) => name.Trim().ToUpperInvariant() switch
+    {
+        "" => 0,
+        "MOUSE LEFT" => -1,
+        "MOUSE MIDDLE" => -2,
+        "MOUSE RIGHT" => -3,
+        _ => GetScancode(name.Trim())
+    };
+}

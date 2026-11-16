@@ -57,9 +57,24 @@ internal sealed class LibraryViewController : UITableViewController
         var game = games[indexPath.Row];
         var sheet = UIAlertController.Create(game.Title, Path.GetFileName(game.AssemblyPath), UIAlertControllerStyle.Alert);
         sheet.AddAction(UIAlertAction.Create("Cancel", UIAlertActionStyle.Cancel, null));
+        sheet.AddAction(UIAlertAction.Create("Controls", UIAlertActionStyle.Default, _ =>
+        {
+            try
+            {
+                NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game)), true);
+            }
+            catch (IOException error)
+            {
+                ShowMessage("Couldn’t open controls", error.Message);
+            }
+        }));
         sheet.AddAction(UIAlertAction.Create("Play", UIAlertActionStyle.Default, _ =>
         {
             SetBusy(true);
+            if (game.Title == "Terraria")
+                View?.Window?.WindowScene?.RequestGeometryUpdate(
+                    new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Landscape),
+                    error => Console.Error.WriteLine(error.LocalizedDescription));
             // Let UIKit dismiss the confirmation before SDL takes over the main thread.
             NSTimer.CreateScheduledTimer(TimeSpan.FromMilliseconds(400), _ => Launch(game));
         }));
@@ -71,7 +86,7 @@ internal sealed class LibraryViewController : UITableViewController
         var window = View?.Window;
         try
         {
-            var result = GameRuntime.Run(game);
+            var result = GameRuntime.Run(game, InputProfile.Load(game));
             Console.WriteLine($"RAL: {game.Title} exited with code {result}");
             if (result != 0)
                 ShowMessage(game.Title, $"The game exited with code {result}.");

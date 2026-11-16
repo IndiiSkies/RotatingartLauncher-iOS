@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Security.Cryptography;
 
 namespace RotatingArtLauncher;
@@ -33,5 +35,38 @@ internal static class TerrariaCompatibility
         // image codecs are unavailable in the iOS runtime.
         image.AsSpan(0x3FC55C, 10).Clear(); // nop (load capture manager and call DrawTick)
         return image;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected type belongs to the imported executable.")]
+    public static Action TrackDrawable(Assembly assembly)
+    {
+        var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var setDisplayMode = main.GetMethod("SetDisplayMode", flags, [typeof(int), typeof(int), typeof(bool)])!
+            .CreateDelegate<Action<int, int, bool>>();
+        var maxWidth = main.GetField("maxScreenW", flags)!;
+        var maxHeight = main.GetField("maxScreenH", flags)!;
+        var minWidth = main.GetField("minScreenW", flags)!;
+        var minHeight = main.GetField("minScreenH", flags)!;
+        var currentWidth = main.GetField("screenWidth", flags)!;
+        var currentHeight = main.GetField("screenHeight", flags)!;
+        var loaded = main.GetField("_isAsyncLoadComplete", flags)!;
+        (int Width, int Height) applied = default;
+        return () =>
+        {
+            if (!SdlInput.DrawableSize(out var width, out var height) ||
+                width <= 0 || height <= 0 || applied == (width, height) ||
+                loaded.GetValue(null) is not true)
+                return;
+
+            applied = (width, height);
+            maxWidth.SetValue(null, Math.Max(width, (int)maxWidth.GetValue(null)!));
+            maxHeight.SetValue(null, Math.Max(height, (int)maxHeight.GetValue(null)!));
+            minWidth.SetValue(null, Math.Min(width, (int)minWidth.GetValue(null)!));
+            minHeight.SetValue(null, Math.Min(height, (int)minHeight.GetValue(null)!));
+            setDisplayMode(width, height, false);
+            Console.WriteLine($"RAL: drawable {width}x{height}, Terraria {(int)currentWidth.GetValue(null)!}x{(int)currentHeight.GetValue(null)!}");
+        };
     }
 }
