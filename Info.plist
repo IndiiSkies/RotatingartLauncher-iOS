@@ -21,6 +21,16 @@
   <key>UIApplicationSupportsIndirectInputEvents</key><true/>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.tmodloader.tmod</string>
+      <key>UTTypeDescription</key><string>tModLoader Mod</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>tmod</string></array></dict>
+    </dict>
+  </array>
   <key>GCSupportedGameControllers</key>
   <array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict></array>
 </dict>

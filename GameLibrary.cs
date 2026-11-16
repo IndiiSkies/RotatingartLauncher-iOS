@@ -29,11 +29,14 @@ internal static class GameLibrary
     public static IReadOnlyList<GameEntry> Read()
     {
         Directory.CreateDirectory(Root);
-        return Directory.EnumerateDirectories(Root)
+        var games = Directory.EnumerateDirectories(Root)
             .SelectMany(ReadEntries)
             .OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(game => game.AssemblyPath, StringComparer.Ordinal)
             .ToArray();
+        if (games.Any(game => TModLoaderCompatibility.IsPrepared(game.AssemblyPath)))
+            TModLoaderCompatibility.EnsureDataFolders();
+        return games;
     }
 
     private static IEnumerable<GameEntry> ReadEntries(string folder)
@@ -99,6 +102,49 @@ internal static class GameLibrary
             throw new IOException("Choose the folder containing the game's managed .dll or .exe.");
 
         Directory.Move(staging, destination);
+    }
+
+    public static void ImportMod(NSUrl url)
+    {
+        var name = url.LastPathComponent ?? "";
+        if (name != Path.GetFileName(name) || !Path.GetExtension(name).Equals(".tmod", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Choose a .tmod file.");
+        if (!url.StartAccessingSecurityScopedResource())
+            throw new IOException("Files did not grant access to that mod.");
+
+        var mods = TModLoaderCompatibility.ModsDirectory;
+        var temporary = Path.Combine(mods, $".import-{Guid.NewGuid():N}");
+        try
+        {
+            TModLoaderCompatibility.EnsureDataFolders();
+            var destination = Path.Combine(mods, name);
+            if (File.Exists(destination))
+                throw new IOException("A mod with that filename already exists. Replace it in Files to update it.");
+
+            using var coordinator = new NSFileCoordinator();
+            string? failure = null;
+            coordinator.CoordinateRead(url, NSFileCoordinatorReadingOptions.WithoutChanges, out var error, source =>
+            {
+                if (!NSFileManager.DefaultManager.Copy(source, NSUrl.FromFilename(temporary), out var copyError))
+                    failure = copyError!.LocalizedDescription;
+            });
+            if (failure is not null || error is not null)
+                throw new IOException(failure ?? error!.LocalizedDescription);
+
+            using (var stream = File.OpenRead(temporary))
+            {
+                Span<byte> header = stackalloc byte[4];
+                if (stream.ReadAtLeast(header, header.Length, false) != header.Length ||
+                    !header.SequenceEqual("TMOD"u8))
+                    throw new IOException("The file does not have a valid tModLoader header.");
+            }
+            File.Move(temporary, destination);
+        }
+        finally
+        {
+            url.StopAccessingSecurityScopedResource();
+            File.Delete(temporary);
+        }
     }
 
     private static bool IsManagedEntryPoint(string path)

@@ -72,8 +72,14 @@ dotnet run --project scripts/prepare-tmodloader -c Release -- \
 
 1. Copy the original Terraria `Contents/Resources` folder and name the copy `Terraria`.
 2. Import that folder and the prepared tModLoader folder into the same launcher library.
-3. In Files, copy local `.tmod` files into the launcher's `tModLoader/Mods` save folder.
-   tModLoader creates this folder when it first starts. Enable local mods in the game.
+3. In **Files → Browse → On My iPhone → tModLoader Preview → tModLoader**, access
+   the live desktop-style data directory. It includes `Mods`, `ModConfigs`,
+   `Players`, `Worlds`, `ResourcePacks`, and files tModLoader generates as it runs.
+   The launcher creates these folders when it discovers a prepared installation.
+   The imported game binaries and assets are under `Games/tModLoader`.
+4. Copy local `.tmod` files into `tModLoader/Mods` in Files, or select
+   **Import Mods** from the tModLoader entry in the launcher. Enable imported mods
+   in **Workshop → Manage Mods**. Quit gameplay before copying in world or player files.
 
 The port runs offline with the launcher's SDL3 and Metal stack. Steam Workshop downloads
 and desktop native detours are unavailable. Mods that call tModLoader's runtime-hook

@@ -1,4 +1,5 @@
 .artifacts/
 bin/
+/dist/
 obj/
 *.user

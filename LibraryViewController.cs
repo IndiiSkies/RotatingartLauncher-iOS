@@ -55,8 +55,13 @@ internal sealed class LibraryViewController : UITableViewController
             return;
 
         var game = games[indexPath.Row];
-        var sheet = UIAlertController.Create(game.Title, Path.GetFileName(game.AssemblyPath), UIAlertControllerStyle.Alert);
+        var prepared = TModLoaderCompatibility.IsPrepared(game.AssemblyPath);
+        var dataLocation = $"Files → On My iPhone → {NSBundle.MainBundle.ObjectForInfoDictionary("CFBundleDisplayName")} → tModLoader";
+        var sheet = UIAlertController.Create(game.Title, prepared ? dataLocation : Path.GetFileName(game.AssemblyPath),
+            UIAlertControllerStyle.Alert);
         sheet.AddAction(UIAlertAction.Create("Cancel", UIAlertActionStyle.Cancel, null));
+        if (prepared)
+            sheet.AddAction(UIAlertAction.Create("Import Mods", UIAlertActionStyle.Default, _ => PickMods()));
         sheet.AddAction(UIAlertAction.Create("Controls", UIAlertActionStyle.Default, _ =>
         {
             try
@@ -135,6 +140,51 @@ internal sealed class LibraryViewController : UITableViewController
             {
                 SetBusy(false);
             }
+        };
+        picker.WasCancelled += (_, _) => picker = null;
+        PresentViewController(picker, true, null);
+    }
+
+    private void PickMods()
+    {
+        var modType = UTType.CreateFromIdentifier("org.tmodloader.tmod") ?? UTTypes.Data;
+        picker = new UIDocumentPickerViewController([modType], asCopy: false) { AllowsMultipleSelection = true };
+        picker.DidPickDocumentAtUrls += async (_, selection) =>
+        {
+            picker = null;
+            var urls = selection.Urls;
+            if (urls.Length == 0)
+                return;
+
+            SetBusy(true);
+            string[] failures;
+            try
+            {
+                failures = await Task.Run(() =>
+                {
+                    var errors = new List<string>();
+                    foreach (var url in urls)
+                    {
+                        try
+                        {
+                            GameLibrary.ImportMod(url);
+                        }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                        {
+                            errors.Add($"{url.LastPathComponent}: {error.Message}");
+                        }
+                    }
+                    return errors.ToArray();
+                });
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+            var imported = urls.Length - failures.Length;
+            var message = imported > 0 ? "Enable imported mods in tModLoader’s Workshop → Manage Mods." : "";
+            ShowMessage($"Imported {imported} of {urls.Length} mods", string.Join("\n",
+                new[] { message }.Concat(failures).Where(line => line.Length > 0)));
         };
         picker.WasCancelled += (_, _) => picker = null;
         PresentViewController(picker, true, null);
