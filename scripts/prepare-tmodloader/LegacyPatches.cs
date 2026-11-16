@@ -117,6 +117,26 @@ internal static partial class DesktopPatches
         Rewrite(social, Instruction.Create(OpCodes.Newobj, list), Instruction.Create(OpCodes.Stsfld, modules),
             Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Stsfld, mode), Instruction.Create(OpCodes.Ret));
 
+        var getLogger = Method("Terraria.ModLoader.Logging", "get_Terraria");
+        var fatal = (MethodReference)Method("Terraria.Program", "LaunchGame_").Body.Instructions
+            .Single(instruction => instruction.Operand is MethodReference reference && reference.Name == "Fatal").Operand;
+        var logError = new MethodReference("Error", fatal.ReturnType, fatal.DeclaringType) { HasThis = true };
+        foreach (var parameter in fatal.Parameters)
+            logError.Parameters.Add(new ParameterDefinition(parameter.ParameterType));
+
+        // The desktop fallbacks can mute audio without reporting the exception.
+        LogLegacyAudioFailure(Method("Terraria.Main", "LoadContent"), 0x154, getLogger, logError,
+            "Legacy audio initialization failed");
+        var updateAudio = Method("Terraria.Main", "UpdateAudio");
+        var reported = new FieldDefinition("ralAudioErrorReported", FieldAttributes.Private | FieldAttributes.Static, module.TypeSystem.Boolean);
+        updateAudio.DeclaringType.Fields.Add(reported);
+        LogLegacyAudioFailure(updateAudio, 0x15f4, getLogger, logError, "Legacy audio playback failed", reported);
+
+        var quitGame = Method("Terraria.Main", "QuitGame");
+        // FNA disposes its own SDL3 window after Game.Exit returns from the run loop.
+        foreach (var instruction in quitGame.Body.Instructions.Where(instruction => instruction.Offset is >= 0x11 and < 0x21))
+            Nop(instruction);
+
         var content = Method("Terraria.Main", "PostSocialInitialize");
         content.Body.Instructions[0].Operand = "Content";
         var initializeManagers = content.Body.Instructions.Single(instruction => instruction.Offset == 0xf5);
@@ -178,4 +198,28 @@ internal static partial class DesktopPatches
         PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"));
         Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
     }
+    private static void LogLegacyAudioFailure(MethodDefinition method, int offset, MethodReference getLogger,
+        MethodReference logError, string message, FieldDefinition? reported = null)
+    {
+        var handler = method.Body.ExceptionHandlers.Single(handler => handler.HandlerStart.Offset == offset);
+        var exception = new VariableDefinition(method.Module.ImportReference(typeof(Exception)));
+        method.Body.Variables.Add(exception);
+        var store = handler.HandlerStart;
+        var fallback = store.Next;
+        store.OpCode = OpCodes.Stloc;
+        store.Operand = exception;
+        var il = method.Body.GetILProcessor();
+        if (reported is not null)
+        {
+            il.InsertBefore(fallback, Instruction.Create(OpCodes.Ldsfld, reported));
+            il.InsertBefore(fallback, Instruction.Create(OpCodes.Brtrue, fallback));
+            il.InsertBefore(fallback, Instruction.Create(OpCodes.Ldc_I4_1));
+            il.InsertBefore(fallback, Instruction.Create(OpCodes.Stsfld, reported));
+        }
+        il.InsertBefore(fallback, Instruction.Create(OpCodes.Call, getLogger));
+        il.InsertBefore(fallback, Instruction.Create(OpCodes.Ldstr, message));
+        il.InsertBefore(fallback, Instruction.Create(OpCodes.Ldloc, exception));
+        il.InsertBefore(fallback, Instruction.Create(OpCodes.Callvirt, logError));
+    }
+
 }
