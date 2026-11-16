@@ -126,6 +126,7 @@ internal static class DesktopPatches
         desktopMemoryProbe.OpCode = OpCodes.Ret;
 
         RestoreTileBufferUpload(mod, fnaPath);
+        ApplyHudSafeArea(mod);
         Write(assembly, Path.Combine(output, "tModLoader.dll"));
 
         using var reLogicAssembly = AssemblyDefinition.ReadAssembly(reLogic, new ReaderParameters { AssemblyResolver = resolver });
@@ -141,6 +142,88 @@ internal static class DesktopPatches
             .Single(m => m.Name == "GetAppSetting");
         Rewrite(readDesktopSettings, Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ret));
         Write(logger, Path.Combine(output, "log4net.dll"));
+    }
+
+    private static void ApplyHudSafeArea(ModuleDefinition module)
+    {
+        var main = module.GetType("Terraria.Main");
+        var input = module.GetType("Terraria.GameInput.PlayerInput");
+        var gameMenu = main.Fields.Single(field => field.Name == "gameMenu");
+        FieldDefinition AddInset(string side)
+        {
+            var field = new FieldDefinition("RalSafe" + side, FieldAttributes.Public | FieldAttributes.Static,
+                module.TypeSystem.Int32);
+            main.Fields.Add(field);
+            return field;
+        }
+
+        var left = AddInset("Left");
+        var top = AddInset("Top");
+        var right = AddInset("Right");
+        var bottom = AddInset("Bottom");
+        var uiMatrix = main.Methods.Single(method => method.Name == "get_UIScaleMatrix");
+        var matrixField = (FieldReference)uiMatrix.Body.Instructions[0].Operand;
+        var adjusted = new VariableDefinition(uiMatrix.ReturnType);
+        uiMatrix.Body.Variables.Add(adjusted);
+        uiMatrix.Body.InitLocals = true;
+        var unshifted = Instruction.Create(OpCodes.Ldsfld, matrixField);
+        FieldReference Translation(string name) => new(name, module.TypeSystem.Single, uiMatrix.ReturnType);
+
+        // UI layers keep their existing scale and get a safe-area origin. World
+        // layers still render using GameViewMatrix over the entire framebuffer.
+        var matrixIL = uiMatrix.Body.GetILProcessor();
+        uiMatrix.Body.Instructions.Clear();
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Ldsfld, gameMenu),
+            Instruction.Create(OpCodes.Brtrue, unshifted),
+            Instruction.Create(OpCodes.Ldsfld, matrixField),
+            Instruction.Create(OpCodes.Stloc, adjusted),
+            Instruction.Create(OpCodes.Ldloca, adjusted),
+            Instruction.Create(OpCodes.Ldsfld, left),
+            Instruction.Create(OpCodes.Conv_R4),
+            Instruction.Create(OpCodes.Stfld, Translation("M41")),
+            Instruction.Create(OpCodes.Ldloca, adjusted),
+            Instruction.Create(OpCodes.Ldsfld, top),
+            Instruction.Create(OpCodes.Conv_R4),
+            Instruction.Create(OpCodes.Stfld, Translation("M42")),
+            Instruction.Create(OpCodes.Ldloc, adjusted),
+            Instruction.Create(OpCodes.Ret),
+            unshifted,
+            Instruction.Create(OpCodes.Ret)
+        })
+            matrixIL.Append(instruction);
+
+        var zoom = input.Methods.Single(method => method.Name == "SetZoom_UI");
+        var end = zoom.Body.Instructions.Last();
+        var il = zoom.Body.GetILProcessor();
+        il.InsertBefore(end, Instruction.Create(OpCodes.Ldsfld, gameMenu));
+        il.InsertBefore(end, Instruction.Create(OpCodes.Brtrue, end));
+        var scale = main.Methods.Single(method => method.Name == "get_UIScale");
+        void SubtractInsets(string name, FieldDefinition first, FieldDefinition? second = null)
+        {
+            var field = main.Fields.Single(field => field.Name == name);
+            il.InsertBefore(end, Instruction.Create(OpCodes.Ldsfld, field));
+            il.InsertBefore(end, Instruction.Create(OpCodes.Ldsfld, first));
+            if (second is not null)
+            {
+                il.InsertBefore(end, Instruction.Create(OpCodes.Ldsfld, second));
+                il.InsertBefore(end, Instruction.Create(OpCodes.Add));
+            }
+            il.InsertBefore(end, Instruction.Create(OpCodes.Conv_R4));
+            il.InsertBefore(end, Instruction.Create(OpCodes.Call, scale));
+            il.InsertBefore(end, Instruction.Create(OpCodes.Div));
+            il.InsertBefore(end, Instruction.Create(OpCodes.Conv_I4));
+            il.InsertBefore(end, Instruction.Create(OpCodes.Sub));
+            il.InsertBefore(end, Instruction.Create(OpCodes.Stsfld, field));
+        }
+
+        SubtractInsets("screenWidth", left, right);
+        SubtractInsets("screenHeight", top, bottom);
+        SubtractInsets("mouseX", left);
+        SubtractInsets("mouseY", top);
+        SubtractInsets("lastMouseX", left);
+        SubtractInsets("lastMouseY", top);
     }
 
     private static void RestoreTileBufferUpload(ModuleDefinition module, string fnaPath)

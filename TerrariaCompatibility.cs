@@ -1,10 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Security.Cryptography;
+using CoreGraphics;
+using UIKit;
 
 namespace RotatingArtLauncher;
 
-internal enum TouchScene { Menu, Inventory, Gameplay }
+internal enum TouchScene { Menu, Inventory, Dialogue, Options, Gameplay }
 
 internal static class TerrariaCompatibility
 {
@@ -51,8 +53,64 @@ internal static class TerrariaCompatibility
         const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         var gameMenu = main.GetField("gameMenu", flags)!;
         var inventory = main.GetField("playerInventory", flags)!;
+        var options = main.GetField("ingameOptionsWindow", flags)!;
+        var fancy = main.GetField("inFancyUI", flags)!;
+        var dialogue = main.GetField("npcChatText", flags)!;
         return () => gameMenu.GetValue(null) is true ? TouchScene.Menu :
+            fancy.GetValue(null) is true ? TouchScene.Menu :
+            options.GetValue(null) is true ? TouchScene.Options :
+            dialogue.GetValue(null) is string { Length: > 0 } ? TouchScene.Dialogue :
             inventory.GetValue(null) is true ? TouchScene.Inventory : TouchScene.Gameplay;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The imported game is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The options methods belong to the imported game.")]
+    public static Action TrackPauseMenu(Assembly assembly, Func<TouchScene> readScene)
+    {
+        var options = assembly.GetType("Terraria.IngameOptions", throwOnError: true)!;
+        var open = options.GetMethod("Open", Type.EmptyTypes)!.CreateDelegate<Action>();
+        var close = options.GetMethod("Close", Type.EmptyTypes)!.CreateDelegate<Action>();
+        return () =>
+        {
+            switch (readScene())
+            {
+                case TouchScene.Gameplay:
+                case TouchScene.Inventory:
+                    open();
+                    break;
+                case TouchScene.Options:
+                    close();
+                    break;
+            }
+        };
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The imported game is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The optional fields are added during tModLoader preparation.")]
+    public static Action<UIEdgeInsets, CGSize>? TrackHudInsets(Assembly assembly)
+    {
+        var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
+        var fields = new[] { "Left", "Top", "Right", "Bottom" }.Select(side => main.GetField("RalSafe" + side)).ToArray();
+        if (fields.Any(field => field is null))
+            return null;
+
+        (int Left, int Top, int Right, int Bottom) previous = default;
+        return (insets, size) =>
+        {
+            if (size.Width <= 0 || size.Height <= 0 || !SdlInput.DrawableSize(out var width, out var height))
+                return;
+            var sx = width / (double)size.Width;
+            var sy = height / (double)size.Height;
+            var current = ((int)Math.Ceiling((double)insets.Left * sx), (int)Math.Ceiling((double)insets.Top * sy),
+                (int)Math.Ceiling((double)insets.Right * sx), (int)Math.Ceiling((double)insets.Bottom * sy));
+            if (current == previous)
+                return;
+            previous = current;
+            fields[0]!.SetValue(null, current.Item1);
+            fields[1]!.SetValue(null, current.Item2);
+            fields[2]!.SetValue(null, current.Item3);
+            fields[3]!.SetValue(null, current.Item4);
+        };
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
