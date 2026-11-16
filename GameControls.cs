@@ -22,6 +22,7 @@ internal sealed class GameControls : IDisposable
     private TouchSurface? surface;
     private UIView? gameView;
     private UIButton? keyboardButton;
+    private NSLayoutConstraint? keyboardLeading;
     private bool keyboardOpenedManually;
     private bool keyboardDismissed;
     private const int KeyboardButtonHeight = 44;
@@ -95,6 +96,14 @@ internal sealed class GameControls : IDisposable
 
         surface?.SetScene(ReadTouchScene?.Invoke() ?? TouchScene.Gameplay);
         UpdateTextInput();
+        if (keyboardLeading is { } leading)
+        {
+            // The left cutout can cover the icon once it rises above the keyboard.
+            var visible = view.KeyboardLayoutGuide.LayoutFrame.Height > view.SafeAreaInsets.Bottom + 8;
+            var inset = visible ? Math.Max(14, (double)view.SafeAreaInsets.Left + 8) : 14;
+            if (leading.Constant != (nfloat)inset)
+                leading.Constant = (nfloat)inset;
+        }
         Sync();
     }
 
@@ -104,15 +113,18 @@ internal sealed class GameControls : IDisposable
         button.TranslatesAutoresizingMaskIntoConstraints = false;
         button.BackgroundColor = UIColor.FromRGBA(0.07f, 0.09f, 0.13f, 0.8f);
         button.Layer.CornerRadius = 12;
-        button.SetTitleColor(UIColor.White, UIControlState.Normal);
-        button.TitleLabel!.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Semibold);
+        button.TintColor = UIColor.White;
+        button.IsAccessibilityElement = true;
+        if (OperatingSystem.IsIOSVersionAtLeast(17))
+            view.KeyboardLayoutGuide.UsesBottomSafeArea = false;
         button.TouchUpInside += ToggleKeyboard;
         view.AddSubview(button);
+        keyboardLeading = button.LeadingAnchor.ConstraintEqualTo(view.LeadingAnchor, 14);
         NSLayoutConstraint.ActivateConstraints(
         [
-            button.LeadingAnchor.ConstraintEqualTo(view.SafeAreaLayoutGuide.LeadingAnchor, 20),
+            keyboardLeading,
             button.BottomAnchor.ConstraintEqualTo(view.KeyboardLayoutGuide.TopAnchor, -8),
-            button.WidthAnchor.ConstraintEqualTo(124),
+            button.WidthAnchor.ConstraintEqualTo(KeyboardButtonHeight),
             button.HeightAnchor.ConstraintEqualTo(KeyboardButtonHeight)
         ]);
         keyboardButton = button;
@@ -127,6 +139,7 @@ internal sealed class GameControls : IDisposable
         button.RemoveFromSuperview();
         button.Dispose();
         keyboardButton = null;
+        keyboardLeading = null;
     }
 
     private void ToggleKeyboard(object? sender, EventArgs e)
@@ -148,8 +161,11 @@ internal sealed class GameControls : IDisposable
 
     private void UpdateKeyboardButton()
     {
-        var title = textInputActive ? "Hide Keyboard" : "Show Keyboard";
-        keyboardButton?.SetTitle(title, UIControlState.Normal);
+        if (keyboardButton is not { } button)
+            return;
+        button.AccessibilityLabel = textInputActive ? "Hide Keyboard" : "Show Keyboard";
+        button.SetImage(UIImage.GetSystemImage(textInputActive ? "keyboard.chevron.compact.down" : "keyboard"),
+            UIControlState.Normal);
     }
 
     private void UpdateTextInput()
@@ -352,7 +368,7 @@ internal sealed class GameControls : IDisposable
             var bottom = Bounds.Height - inset.Bottom - 20;
             var left = inset.Left + 20;
             var right = Bounds.Width - inset.Right - 20;
-            var moveBottom = bottom - KeyboardButtonHeight;
+            var moveBottom = left < 58 ? bottom - KeyboardButtonHeight : bottom;
             movement.Frame = new CGRect(left, moveBottom - stickSize, stickSize, stickSize);
             aim.Frame = new CGRect(right - stickSize, bottom - stickSize, stickSize, stickSize);
 

@@ -80,7 +80,15 @@ SDL_DECLSPEC bool RAL_SetTextInput(bool enabled)
     if (!window) {
         return false;
     }
-    return enabled ? SDL_StartTextInput(window) : SDL_StopTextInput(window);
+    if (!enabled) {
+        return SDL_StopTextInput(window);
+    }
+    UIWindow *uiWindow = (__bridge UIWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
+    if (uiWindow && !uiWindow.isKeyWindow) {
+        [uiWindow makeKeyWindow];
+    }
+    return SDL_StartTextInput(window);
 }
 
 SDL_DECLSPEC void RAL_SendBinding(int binding, bool down)

@@ -85,6 +85,24 @@ patch_sdl_render_scale("${sdl_uikit}/SDL_uikitopengles.m" "context = [[SDLEAGLCo
 patch_sdl_render_scale("${sdl_uikit}/SDL_uikitmetalview.m" "metalview = [[SDL_uikitmetalview alloc] initWithFrame:data.uiwindow.bounds")
 patch_sdl_render_scale("${sdl_uikit}/SDL_uikitwindow.m" "*w = (int)(size.width * scale);")
 
+# Keep SDL's keyboard responder attached and focusable even though the game
+# draws its own text field. A hidden zero-size UIKit field can accept a
+# responder request without presenting the keyboard.
+set(sdl_keyboard "${sdl_uikit}/SDL_uikitviewcontroller.m")
+file(READ "${sdl_keyboard}" keyboard_source)
+if(NOT keyboard_source MATCHES "RAL_KEYBOARD_RESPONDER")
+    set(keyboard_anchor "textField.hidden = YES;")
+    string(FIND "${keyboard_source}" "${keyboard_anchor}" keyboard_index)
+    if(keyboard_index EQUAL -1)
+        message(FATAL_ERROR "SDL UIKit keyboard responder changed")
+    endif()
+    string(REPLACE "${keyboard_anchor}" [=[// RAL_KEYBOARD_RESPONDER
+    textField.frame = CGRectMake(0, 0, 1, 1);
+    textField.alpha = 0.02;
+    textField.accessibilityElementsHidden = YES;]=] keyboard_source "${keyboard_source}")
+    file(WRITE "${sdl_keyboard}" "${keyboard_source}")
+endif()
+
 # Simulator exposes a Metal capability set similar to Apple2. Terraria uses
 # the FNA3D feature subset and does not require SDL's normal Apple3 baseline.
 set(sdl_metal "${sdl3_SOURCE_DIR}/src/gpu/metal/SDL_gpu_metal.m")
