@@ -32,16 +32,17 @@ internal static class GameRuntime
 
         var directory = Path.GetDirectoryName(game.AssemblyPath)!;
         var previousDirectory = Directory.GetCurrentDirectory();
+        var tModLoader = TModLoaderCompatibility.Validate(game.AssemblyPath);
         var terrariaImage = TerrariaCompatibility.PrepareExecutable(game.AssemblyPath);
         var terrariaAotPath = terrariaImage is not null ? BundledTerrariaAssembly() : null;
-        var context = new GameLoadContext(directory, terrariaImage is not null, terrariaAotPath);
+        var context = new GameLoadContext(directory, terrariaImage is not null, terrariaAotPath, tModLoader);
         SetMainReady();
         SetEventPump(true);
         SetHint("SDL_TOUCH_MOUSE_EVENTS", profile.Get("Touch", "On") == "Off" ? "1" : "0");
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
-        var useMetal = terrariaImage is not null && profile.Get("Renderer") != "OpenGL ES" &&
+        var useMetal = (terrariaImage is not null || tModLoader) && profile.Get("Renderer") != "OpenGL ES" &&
             SdlInput.MetalAvailable();
-        var renderPercent = terrariaImage is null ? 100 : profile.Get("RenderScale") switch
+        var renderPercent = terrariaImage is null && !tModLoader ? 100 : profile.Get("RenderScale") switch
         {
             "50%" => 50,
             "75%" => 75,
@@ -61,7 +62,7 @@ internal static class GameRuntime
             AssemblyLoadContext.Default.ResolvingUnmanagedDll += context.ResolveBundledNativeLibrary;
         }
         var previousHighDpi = Environment.GetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI");
-        if (terrariaImage is not null)
+        if (terrariaImage is not null || tModLoader)
             Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", "1");
         try
         {
@@ -80,17 +81,36 @@ internal static class GameRuntime
             {
                 Console.WriteLine($"RAL: Terraria startup mode {(terrariaAotPath is null ? "interpreter" : "bundled Mono AOT")}");
                 context.EmbeddedLibraryOwner = assembly;
-                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly);
             }
+            if (terrariaImage is not null || tModLoader)
+                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly);
+            if (tModLoader)
+                Console.WriteLine("RAL: tModLoader startup mode interpreter");
+
             var entry = assembly.EntryPoint ?? throw new InvalidOperationException("This assembly has no entry point.");
             var parameters = entry.GetParameters();
             object?[]? arguments = parameters.Length switch
             {
                 0 => null,
+                1 when tModLoader && parameters[0].ParameterType == typeof(string[]) =>
+                    [new[] { "-tmlsavedirectory", TModLoaderCompatibility.SaveDirectory }],
                 1 when parameters[0].ParameterType == typeof(string[]) => [Array.Empty<string>()],
                 _ => throw new NotSupportedException("The assembly has an unsupported entry point signature.")
             };
-            return entry.Invoke(null, arguments) is int exitCode ? exitCode : 0;
+            var synchronization = SynchronizationContext.Current;
+            try
+            {
+                // ReLogic queues GPU work through its own main-thread dispatcher.
+                // Task.Yield must resume on the pool, as it does on desktop.
+                if (tModLoader)
+                    SynchronizationContext.SetSynchronizationContext(null);
+                return entry.Invoke(null, arguments) is int exitCode ? exitCode : 0;
+            }
+            finally
+            {
+                if (tModLoader)
+                    SynchronizationContext.SetSynchronizationContext(synchronization);
+            }
         }
         finally
         {
@@ -101,7 +121,7 @@ internal static class GameRuntime
                 AssemblyLoadContext.Default.ResolvingUnmanagedDll -= context.ResolveBundledNativeLibrary;
             }
             Quit();
-            if (terrariaImage is not null)
+            if (terrariaImage is not null || tModLoader)
                 Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", previousHighDpi);
             SetHint("RAL_GAME_ROOT", "");
             SetHint("RAL_RENDER_SCALE", "1");
@@ -120,7 +140,7 @@ internal static class GameRuntime
 #endif
     }
 
-    private sealed class GameLoadContext(string directory, bool terrariaCompatibility, string? terrariaAotPath) : AssemblyLoadContext
+    private sealed class GameLoadContext(string directory, bool terrariaCompatibility, string? terrariaAotPath, bool tModLoader) : AssemblyLoadContext
     {
         public Assembly? EmbeddedLibraryOwner { get; set; }
 
@@ -162,7 +182,12 @@ internal static class GameRuntime
         {
             var simpleName = new AssemblyName(args.Name).Name;
             // FNA resolves XNB reader types by assembly name, including on worker threads.
-            if (simpleName == "FNA" || (terrariaCompatibility && simpleName == "ReLogic"))
+            if (simpleName == "FNA" || ((terrariaCompatibility || tModLoader) && simpleName == "ReLogic"))
+                return LoadGameAssembly(simpleName);
+
+            // A mod's collectible context can request tModLoader's own libraries.
+            // Mono sometimes reports CoreLib as the requester during metadata inspection.
+            if (tModLoader && simpleName is not null)
                 return LoadGameAssembly(simpleName);
 
             if (args.RequestingAssembly is not { Location.Length: 0 } requesting ||
@@ -192,6 +217,9 @@ internal static class GameRuntime
             if (File.Exists(path))
                 return LoadFromAssemblyPath(path);
 
+            if (tModLoader)
+                return FindTModLoaderDependency(simpleName);
+
             // Terraria's desktop resolver uses Assembly.Load(byte[]), which isolates
             // dependencies. Load its embedded libraries in the game context instead.
             if (EmbeddedLibraryOwner is not { } owner)
@@ -204,6 +232,25 @@ internal static class GameRuntime
                 return null;
             using var embedded = owner.GetManifestResourceStream(resource);
             return embedded is null ? null : LoadFromStream(embedded);
+        }
+
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "tModLoader dependencies are imported at runtime.")]
+        private Assembly? FindTModLoaderDependency(string simpleName)
+        {
+            var libraries = Path.Combine(directory, "Libraries");
+            if (!Directory.Exists(libraries))
+                return null;
+
+            var matches = Directory.EnumerateFiles(libraries, simpleName + ".dll", SearchOption.AllDirectories)
+                .Where(path => !Path.GetRelativePath(libraries, path).Split(Path.DirectorySeparatorChar)
+                    .Any(part => part is "Native" or "runtimes" or "BuildHost-netcore" or "BuildHost-net472"))
+                .ToArray();
+            return matches.Length switch
+            {
+                0 => null,
+                1 => LoadFromAssemblyPath(matches[0]),
+                _ => throw new InvalidOperationException($"Multiple copies of tModLoader dependency {simpleName}.")
+            };
         }
 
         protected override IntPtr LoadUnmanagedDll(string name)

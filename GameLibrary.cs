@@ -5,7 +5,11 @@ using Foundation;
 
 namespace RotatingArtLauncher;
 
-internal sealed record GameEntry(string Title, string AssemblyPath);
+internal sealed record GameEntry(string Title, string AssemblyPath)
+{
+    public bool UsesTerrariaDisplaySettings =>
+        Path.GetFileName(AssemblyPath) is "Terraria.exe" or "tModLoader.dll";
+}
 
 internal static class GameLibrary
 {

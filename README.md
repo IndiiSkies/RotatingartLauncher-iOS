@@ -44,7 +44,7 @@ RAL_TERRARIA_EXE="/absolute/path/to/Terraria.exe" ./scripts/build-ios.sh iossimu
 
 The build stages and patches a copy of the executable, then compiles Terraria and its matching FNA drawing library with Mono AOT. The interpreter stays enabled for imported games. The app still needs the original game folder imported for its content and selects the bundled Terraria assembly only for the supported executable hash. Build outputs are under `.artifacts/terraria-aot-build/` and contain files from your local Terraria installation.
 
-For an unsigned device build, pass `ios-arm64 -p:EnableCodeSigning=false -p:BuildIpa=true`. Build without `RAL_TERRARIA_EXE` to use the ordinary interpreter build. tModLoader and its runtime hooks still require an iOS port.
+For an unsigned device build, pass `ios-arm64 -p:EnableCodeSigning=false -p:BuildIpa=true`. Build without `RAL_TERRARIA_EXE` to use the ordinary interpreter build.
 
 For a signed ARM64 build, select a bundle identifier covered by your provisioning profile.
 
@@ -55,11 +55,38 @@ For a signed ARM64 build, select a bundle identifier covered by your provisionin
   -p:CodesignProvision="Your development profile"
 ```
 
+## Experimental tModLoader
+
+The iOS interpreter build supports a local port of Steam tModLoader **2026.03.3.0**.
+The preparation tool requires the original macOS Steam Terraria **1.4.5.6** resources
+and writes a new folder. Use the interpreter build for this preview.
+
+```bash
+steam="$HOME/Library/Application Support/Steam/steamapps/common"
+dotnet run --project scripts/prepare-tmodloader -c Release -- \
+  "$steam/tModLoader" \
+  "$steam/Terraria/Terraria.app/Contents/Resources" \
+  "$HOME/Downloads/tModLoader-iOS"
+```
+
+1. Copy the original Terraria `Contents/Resources` folder and name the copy `Terraria`.
+2. Import that folder and the prepared tModLoader folder into the same launcher library.
+3. In Files, copy local `.tmod` files into the launcher's `tModLoader/Mods` save folder.
+   tModLoader creates this folder when it first starts. Enable local mods in the game.
+
+The port runs offline with the launcher's SDL3 and Metal stack. Steam Workshop downloads
+and desktop native detours are unavailable. Mods that call tModLoader's runtime-hook
+API during loading receive a platform error. On the iPhone 16 Pro simulator,
+a local test mod completed loading and a second test mod that requested a runtime
+detour was disabled. Continuing after the error loaded the compatible mod and
+opened the main menu. Cold startup took about a minute. Physical-device gameplay
+and world generation remain unverified.
+
 ## Compatibility
 
 - An imported FNA test game was verified on the iPhone 16 Pro simulator. It rendered with OpenGL ES 3 and returned to the launcher on exit. The ARM64 device IPA was built and inspected. Physical-device execution remains unverified.
 - The macOS Steam build of Terraria 1.4.5.6 (Steam build 22266454) has an experimental offline path. Import the `Contents/Resources` folder with the original `Terraria.exe`, `FNA.dll`, and `Content` together. The launcher verifies the exact executable hash and applies compatibility changes in memory. Steam services, desktop RGB peripherals, and the desktop screenshot encoder are unavailable in this mode.
-- The tested Terraria build passed Steam initialization, started graphics and audio, saved settings and submitted frames on the iPhone 16 Pro simulator. The main menu was visible in the simulator. Physical-device gameplay remains unverified. Other Terraria builds, Celeste, Stardew Valley and the mod loaders remain unverified.
+- The tested Terraria build passed Steam initialization, started graphics and audio, saved settings and submitted frames on the iPhone 16 Pro simulator. The main menu was visible in the simulator. Physical-device gameplay remains unverified. Other vanilla Terraria builds, Celeste, Stardew Valley and SMAPI remain unverified.
 - Desktop native libraries, the Android MonoMod patches, GOG downloads, EasyTier networking and the Android touch layout editor remain outside this port. SDL provides the runtime input path.
 - The loader targets pure managed executables using the app’s linked native libraries. Platform-specific services, other native dependencies, or runtime detours can require game-specific changes.
 

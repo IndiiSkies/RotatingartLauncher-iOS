@@ -1,0 +1,219 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+internal static class DesktopPatches
+{
+    private const string DetourError = "This mod requires runtime detours, which are unavailable in the iOS port.";
+
+    public static void Apply(string source, string reLogic, string fnaPath, string detourPath, string output)
+    {
+        using var resolver = new DefaultAssemblyResolver();
+        var libraries = Path.Combine(Path.GetDirectoryName(source)!, "Libraries");
+        foreach (var directory in Directory.EnumerateDirectories(libraries, "*", SearchOption.AllDirectories))
+            resolver.AddSearchDirectory(directory);
+        using var assembly = AssemblyDefinition.ReadAssembly(source, new ReaderParameters { AssemblyResolver = resolver });
+        var mod = assembly.MainModule;
+        MethodDefinition Get(string type, string method, int? parameterCount = null) =>
+            mod.GetType(type).Methods.Single(candidate =>
+                candidate.Name == method && (parameterCount is null || candidate.Parameters.Count == parameterCount));
+
+        // The launcher supplies the managed runtime, working directory and native libraries.
+        var launch = Get("Terraria.MonoLaunch", "Main");
+        Rewrite(launch, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1), Instruction.Create(OpCodes.Call, Get("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
+        Rewrite(Get("Terraria.MonoLaunch", "get_NativePlatformDir"), Instruction.Create(OpCodes.Ldstr, "OSX"), Instruction.Create(OpCodes.Ret));
+        // Return startup failures to the launcher instead of terminating its process.
+        var exception = mod.ImportReference(typeof(InvalidOperationException).GetConstructor([typeof(string)])!);
+        Rewrite(Get("Terraria.ModLoader.Engine.ErrorReporting", "FatalExit", 1), Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Newobj, exception), Instruction.Create(OpCodes.Throw));
+        Rewrite(Get("Terraria.ModLoader.Engine.ErrorReporting", "FatalExit", 2), Instruction.Create(OpCodes.Ldarg_1),
+          Instruction.Create(OpCodes.Call, mod.ImportReference(typeof(System.Runtime.ExceptionServices.ExceptionDispatchInfo).GetMethod("Capture")!)),
+          Instruction.Create(OpCodes.Callvirt, mod.ImportReference(typeof(System.Runtime.ExceptionServices.ExceptionDispatchInfo).GetMethod("Throw", Type.EmptyTypes)!)),
+          Instruction.Create(OpCodes.Ret));
+        // Remove the desktop SDL2 probes and desktop file access check.
+        var start = Get("Terraria.Program", "StartupSequenceTml");
+        Nop(start.Body.Instructions.Single(i => i.Offset == 0x86));
+        Nop(start.Body.Instructions.Single(i => i.Offset == 0x87));
+        OmitCall(start, "ControlledFolderAccessSupport::CheckFileSystemAccess");
+        OmitCall(start, "FNALogging::RedirectLogs");
+        Get("Terraria.Program", "StartForceLoad").Body.Instructions[0].OpCode = OpCodes.Ldc_I4_1;
+        Get("Terraria.Program", "StartForceLoad").Body.Instructions[0].Operand = null;
+        // Preparation and the launcher check the original local Steam Terraria image.
+        // iOS has no desktop Steam client or Workshop runtime.
+        var installInitializer = Get("Terraria.ModLoader.Engine.InstallVerifier", ".cctor");
+        var unsupported = installInitializer.Body.Instructions.Single(i => i.Offset == 0x15);
+        Rewrite(installInitializer, Instruction.Create(OpCodes.Ldc_I4_1), Instruction.Create(OpCodes.Stsfld, (FieldReference)unsupported.Operand), Instruction.Create(OpCodes.Ret));
+        var runGame = Get("Terraria.Program", "RunGame");
+        OmitCall(runGame, "InstallVerifier::Startup");
+        var socialInitialize = Get("Terraria.Social.SocialAPI", "Initialize");
+        var socialCtor = (MethodReference)socialInitialize.Body.Instructions.Single(i => i.Offset == 0x0c).Operand;
+        var socialEntry = socialInitialize.Body.Instructions.Single(i => i.Offset == 0x4a);
+        socialInitialize.Body.Instructions[0].OpCode = OpCodes.Ldarga_S;
+        socialInitialize.Body.Instructions[0].Operand = socialInitialize.Parameters[0];
+        socialInitialize.Body.Instructions[1].OpCode = OpCodes.Ldc_I4_0;
+        socialInitialize.Body.Instructions[1].Operand = null;
+        socialInitialize.Body.Instructions[2].OpCode = OpCodes.Call;
+        socialInitialize.Body.Instructions[2].Operand = socialCtor;
+        socialInitialize.Body.Instructions[3].OpCode = OpCodes.Br;
+        socialInitialize.Body.Instructions[3].Operand = socialEntry;
+        var tail = socialInitialize.Body.Instructions.Single(i => i.Offset == 0x9b);
+        tail.OpCode = OpCodes.Ret;
+        tail.Operand = null;
+        var workshopCheck = Get("Terraria.ModLoader.Core.ModOrganizer", "DetectAbnormalSteamWorkshopDownloads");
+        var empty = mod.ImportReference(typeof(string).GetField(nameof(string.Empty))!);
+        Rewrite(workshopCheck, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldnull),
+            Instruction.Create(OpCodes.Stind_Ref), Instruction.Create(OpCodes.Ldarg_1),
+            Instruction.Create(OpCodes.Ldsfld, empty), Instruction.Create(OpCodes.Stind_Ref),
+            Instruction.Create(OpCodes.Ldarg_2), Instruction.Create(OpCodes.Ldsfld, empty),
+            Instruction.Create(OpCodes.Stind_Ref), Instruction.Create(OpCodes.Ldsfld, empty),
+            Instruction.Create(OpCodes.Ret));
+
+        // Desktop file associations and runtime detours are unavailable on iOS.
+        var engine = Get("Terraria.ModLoader.ModLoader", "EngineInit");
+        OmitCall(engine, "UpdateFileAssociation");
+        OmitCall(engine, "UpdateFolderShortcuts");
+        OmitCall(engine, "MonoModHooks::Initialize");
+        OmitCall(engine, "FNAFixes::Init");
+        OmitCall(Get("Terraria.ModLoader.Logging", "LogStartup"), "LoggingHooks::Init");
+        Rewrite(Get("Terraria.ModLoader.Logging", "FirstChanceExceptionHandler"), Instruction.Create(OpCodes.Ret));
+        // Retain the per-mod context's assembly map. The desktop hook exists
+        // to support legacy assemblies whose reference names have changed.
+        var redirects = Get("Terraria.ModLoader.Core.AssemblyManager/AssemblyRedirects", ".cctor");
+        var map = redirects.Body.Instructions.Single(i => i.OpCode == OpCodes.Stsfld &&
+            i.Operand is FieldReference field && field.Name == "_redirects");
+        while (map.Next is { } desktopHook)
+            redirects.Body.GetILProcessor().Remove(desktopHook);
+        redirects.Body.GetILProcessor().Append(Instruction.Create(OpCodes.Ret));
+
+        // Keep the upstream override checks and omit only the eager JIT request.
+        var prepareMethod = Get("Terraria.ModLoader.Core.AssemblyManager", "ForceJITOnMethod");
+        var eagerJit = prepareMethod.Body.Instructions.Single(i =>
+            i.Operand is MethodReference method && method.Name == "PrepareMethod");
+        Nop(eagerJit.Previous.Previous);
+        Nop(eagerJit.Previous);
+        Nop(eagerJit);
+
+        // Throw during mod loading so tModLoader can report and disable the affected mod.
+        var unsupportedHook = mod.ImportReference(typeof(PlatformNotSupportedException).GetConstructor([typeof(string)])!);
+        foreach (var name in new[] { "Add", "Modify" })
+        {
+            Rewrite(Get("Terraria.ModLoader.MonoModHooks", name),
+                Instruction.Create(OpCodes.Ldstr, DetourError),
+                Instruction.Create(OpCodes.Newobj, unsupportedHook), Instruction.Create(OpCodes.Throw));
+        }
+
+        // Use the stock SDL3 FNA Game constructor and omit SDL2 display enumeration.
+        var gameCtor = Get("Terraria.Main", ".ctor", 0);
+        var oldCtor = gameCtor.Body.Instructions.Single(i => i.Operand is MethodReference m && m.DeclaringType.FullName == "Microsoft.Xna.Framework.Game" && m.Name == ".ctor");
+        var replacementCtor = new MethodReference(".ctor", mod.TypeSystem.Void, ((MethodReference)oldCtor.Operand).DeclaringType) { HasThis = true };
+        oldCtor.OpCode = OpCodes.Pop;
+        oldCtor.Operand = null;
+        gameCtor.Body.GetILProcessor().InsertAfter(oldCtor, Instruction.Create(OpCodes.Call, replacementCtor));
+        var settings = Get("Terraria.Main", "LoadSettings");
+        var loop = settings.Body.Instructions.Single(i => i.Offset == 0x108);
+        var after = settings.Body.Instructions.Single(i => i.Offset == 0x15f);
+        foreach (var instruction in settings.Body.Instructions.Where(i => i.Offset >= 0x108 && i.Offset < 0x15f))
+            Nop(instruction);
+        loop.OpCode = OpCodes.Br;
+        loop.Operand = after;
+        settings.Body.Variables.Single(v => v.VariableType.FullName == "SDL2.SDL/SDL_DisplayMode").VariableType = mod.TypeSystem.Int32;
+        Rewrite(Get("Terraria.ModLoader.Engine.FNALogging", "PostAudioInit"), Instruction.Create(OpCodes.Ret));
+
+        // Keep managed mod memory estimates. iOS does not expose the desktop
+        // Process working-set and private-memory APIs used by these diagnostics.
+        const string memoryTracking = "Terraria.ModLoader.Core.MemoryTracking";
+        Rewrite(Get(memoryTracking, "InGameUpdate"), Instruction.Create(OpCodes.Ret));
+        var finishMemoryTracking = Get(memoryTracking, "Finish");
+        var desktopMemoryProbe = finishMemoryTracking.Body.Instructions.Single(i => i.Offset == 0x1e6);
+        desktopMemoryProbe.OpCode = OpCodes.Ret;
+
+        Write(assembly, Path.Combine(output, "tModLoader.dll"));
+
+        using var reLogicAssembly = AssemblyDefinition.ReadAssembly(reLogic, new ReaderParameters { AssemblyResolver = resolver });
+        Rewrite(reLogicAssembly.MainModule.GetType("ReLogic.OS.IWindowService").Methods.Single(m => m.Name == "SetIcon"),
+            Instruction.Create(OpCodes.Ret));
+        Write(reLogicAssembly, Path.Combine(output, "ReLogic.dll"));
+
+        PatchFna(fnaPath, reLogicAssembly, Path.Combine(output, "FNA.dll"));
+        RejectRuntimeDetours(detourPath, Path.Combine(output, "MonoMod.RuntimeDetour.dll"));
+
+        using var logger = AssemblyDefinition.ReadAssembly(Path.Combine(AppContext.BaseDirectory, "log4net.dll"));
+        var readDesktopSettings = logger.MainModule.GetType("log4net.Util.SystemInfo").Methods
+            .Single(m => m.Name == "GetAppSetting");
+        Rewrite(readDesktopSettings, Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ret));
+        Write(logger, Path.Combine(output, "log4net.dll"));
+    }
+
+    private static void RejectRuntimeDetours(string source, string target)
+    {
+        using var detours = AssemblyDefinition.ReadAssembly(source);
+        var module = detours.MainModule;
+        var error = module.ImportReference(typeof(PlatformNotSupportedException).GetConstructor([typeof(string)])!);
+        var suppressFinalizer = module.ImportReference(typeof(GC).GetMethod(nameof(GC.SuppressFinalize))!);
+        foreach (var name in new[] { "Hook", "ILHook", "NativeHook" })
+        {
+            var type = module.GetType("MonoMod.RuntimeDetour." + name);
+            // Overloads funnel into the constructor that calls System.Object.
+            var initialize = type.Methods.Where(method => method.IsConstructor && method.HasBody)
+                .SelectMany(method => method.Body.Instructions.Where(i => i.Operand is MethodReference call &&
+                    call.DeclaringType.FullName == "System.Object" && call.Name == ".ctor")
+                    .Select(i => (Method: method, BaseConstructor: (MethodReference)i.Operand)))
+                .Single();
+            // A constructor that throws still leaves a finalizable object. Prevent its
+            // finalizer from trying to undo a detour that was never installed.
+            Rewrite(initialize.Method, Instruction.Create(OpCodes.Ldarg_0),
+                Instruction.Create(OpCodes.Call, initialize.BaseConstructor),
+                Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Call, suppressFinalizer),
+                Instruction.Create(OpCodes.Ldstr, DetourError), Instruction.Create(OpCodes.Newobj, error),
+                Instruction.Create(OpCodes.Throw));
+        }
+        Write(detours, target);
+    }
+
+    private static void PatchFna(string source, AssemblyDefinition reLogicAssembly, string target)
+    {
+        using var fna = AssemblyDefinition.ReadAssembly(source);
+        var module = fna.MainModule;
+        var readers = module.GetType("Microsoft.Xna.Framework.Content.ContentTypeReaderManager");
+        var load = readers.Methods.Single(m => m.Name == "LoadAssetReaders");
+        var resolve = load.Body.Instructions.Single(i => i.Operand is MethodReference m && m.FullName == "System.Type System.Type::GetType(System.String)");
+        // Resolve ReLogic's reader in the same assembly context as FNA.
+        var helper = new MethodDefinition("ResolveIOSReader", MethodAttributes.Static | MethodAttributes.Private, module.ImportReference(typeof(Type)));
+        helper.Parameters.Add(new ParameterDefinition(module.TypeSystem.String));
+        readers.Methods.Add(helper);
+        var normal = Instruction.Create(OpCodes.Ldarg_0);
+        Rewrite(helper, Instruction.Create(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldstr, "ReLogic.Graphics.DynamicSpriteFontReader, ReLogic"),
+            Instruction.Create(OpCodes.Call, module.ImportReference(typeof(string).GetMethod("op_Equality")!)),
+            Instruction.Create(OpCodes.Brfalse_S, normal),
+            Instruction.Create(OpCodes.Ldtoken, module.ImportReference(reLogicAssembly.MainModule.GetType("ReLogic.Graphics.DynamicSpriteFontReader"))),
+            Instruction.Create(OpCodes.Call, module.ImportReference(typeof(Type).GetMethod("GetTypeFromHandle")!)),
+            Instruction.Create(OpCodes.Ret),
+            normal, Instruction.Create(OpCodes.Call, (MethodReference)resolve.Operand), Instruction.Create(OpCodes.Ret));
+        resolve.Operand = helper;
+        Write(fna, target);
+    }
+
+    private static void Write(AssemblyDefinition assembly, string path) =>
+        assembly.Write(path, new WriterParameters { DeterministicMvid = true });
+
+    private static void Rewrite(MethodDefinition method, params Instruction[] instructions)
+    {
+        method.Body.Instructions.Clear();
+        method.Body.Variables.Clear();
+        method.Body.ExceptionHandlers.Clear();
+        foreach (var instruction in instructions)
+            method.Body.Instructions.Add(instruction);
+    }
+
+    private static void OmitCall(MethodDefinition method, string name)
+    {
+        var instruction = method.Body.Instructions.Single(i =>
+            i.Operand is MethodReference reference && reference.FullName.Contains(name, StringComparison.Ordinal));
+        Nop(instruction);
+    }
+
+    private static void Nop(Instruction instruction)
+    {
+        instruction.OpCode = OpCodes.Nop;
+        instruction.Operand = null;
+    }
+}

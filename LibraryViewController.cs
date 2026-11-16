@@ -61,7 +61,7 @@ internal sealed class LibraryViewController : UITableViewController
         {
             try
             {
-                NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game), game.Title == "Terraria"), true);
+                NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game), game.UsesTerrariaDisplaySettings), true);
             }
             catch (IOException error)
             {
@@ -71,7 +71,7 @@ internal sealed class LibraryViewController : UITableViewController
         sheet.AddAction(UIAlertAction.Create("Play", UIAlertActionStyle.Default, _ =>
         {
             SetBusy(true);
-            if (game.Title == "Terraria")
+            if (game.UsesTerrariaDisplaySettings)
                 View?.Window?.WindowScene?.RequestGeometryUpdate(
                     new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Landscape),
                     error => Console.Error.WriteLine(error.LocalizedDescription));

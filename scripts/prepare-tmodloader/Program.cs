@@ -1,0 +1,74 @@
+using System.Security.Cryptography;
+using RotatingArtLauncher;
+
+if (args.Length != 3)
+{
+    Console.Error.WriteLine("Usage: PrepareTModLoader <Steam tModLoader folder> <Terraria Contents/Resources> <new output folder>");
+    return 2;
+}
+
+var source = Path.GetFullPath(args[0]);
+var vanilla = Path.GetFullPath(args[1]);
+var output = Path.GetFullPath(args[2]);
+var game = Path.Combine(source, "tModLoader.dll");
+var fna = Path.Combine(vanilla, "FNA.dll");
+var reLogic = Path.Combine(source, "Libraries", "ReLogic", "1.0.0", "ReLogic.dll");
+
+var detours = Path.Combine(source, "Libraries", "monomod.runtimedetour", "25.3.2",
+    "lib", "net8.0", "MonoMod.RuntimeDetour.dll");
+CheckHash(detours, "B6B2F83C9555727A5985B5B9B97D464AEA68CC9C71FB0F869E0482F2E3FDCE8A");
+CheckHash(game, "6B5A2C6AC52B056FA8803622E371CFB57C3B94E3527888445CAE12C8A63274D8");
+CheckHash(fna, "46D201F59CE6C3827414B2C2C5141C218ACABDA605B02E564D73CA2EFB2A3171");
+CheckHash(reLogic, "EA9F9F246C368B5C7FC32974ED86FA42172E52E80AE6D8C7B6B28CDB226F653E");
+if (!TModLoaderCompatibility.IsSupportedTerraria(Path.Combine(vanilla, "Terraria.exe")) ||
+    !Directory.Exists(Path.Combine(vanilla, "Content")))
+    throw new InvalidOperationException("The original Steam macOS Terraria 1.4.5.6 resources are required.");
+
+if (Path.GetRelativePath(source, output).Split(Path.DirectorySeparatorChar)[0] != ".." ||
+    Path.GetRelativePath(vanilla, output).Split(Path.DirectorySeparatorChar)[0] != "..")
+    throw new InvalidOperationException("Use an output folder outside both Steam installations.");
+
+if (Directory.Exists(output) || File.Exists(output))
+    throw new IOException($"The output already exists: {output}");
+
+var staging = output + "." + Guid.NewGuid().ToString("N") + ".partial";
+Directory.CreateDirectory(staging);
+try
+{
+    CopyTree(Path.Combine(source, "Content"), Path.Combine(staging, "Content"));
+    CopyTree(Path.Combine(source, "Libraries"), Path.Combine(staging, "Libraries"));
+    // Menus reference Steamworks value types even in offline mode.
+    File.Copy(Path.Combine(source, "Libraries", "steamworks.net.anycpu", "2025.162.4", "runtimes", "osx",
+        "lib", "net8.0", "Steamworks.NET.dll"), Path.Combine(staging, "Steamworks.NET.dll"));
+    DesktopPatches.Apply(game, reLogic, fna, detours, staging);
+    File.WriteAllText(Path.Combine(staging, TModLoaderCompatibility.ProfileFile), TModLoaderCompatibility.Profile);
+    Directory.Move(staging, output);
+}
+finally
+{
+    if (Directory.Exists(staging))
+        Directory.Delete(staging, recursive: true);
+}
+Console.WriteLine($"Prepared {output}");
+return 0;
+
+static void CheckHash(string file, string expected)
+{
+    using var stream = File.OpenRead(file);
+    if (Convert.ToHexString(SHA256.HashData(stream)) != expected)
+        throw new InvalidOperationException($"Unsupported binary version: {file}");
+}
+
+static void CopyTree(string source, string target)
+{
+    Directory.CreateDirectory(target);
+    foreach (var file in Directory.EnumerateFiles(source))
+        File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+    foreach (var directory in Directory.EnumerateDirectories(source))
+    {
+        var name = Path.GetFileName(directory);
+        if (name is "Native" or "runtimes" or "BuildHost-netcore" or "BuildHost-net472")
+            continue;
+        CopyTree(directory, Path.Combine(target, name));
+    }
+}
