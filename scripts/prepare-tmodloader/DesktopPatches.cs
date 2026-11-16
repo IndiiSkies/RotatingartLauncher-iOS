@@ -127,6 +127,7 @@ internal static class DesktopPatches
 
         RestoreTileBufferUpload(mod, fnaPath);
         ApplyHudSafeArea(mod);
+        FitWorldMapTargets(mod);
         Write(assembly, Path.Combine(output, "tModLoader.dll"));
 
         using var reLogicAssembly = AssemblyDefinition.ReadAssembly(reLogic, new ReaderParameters { AssemblyResolver = resolver });
@@ -142,6 +143,108 @@ internal static class DesktopPatches
             .Single(m => m.Name == "GetAppSetting");
         Rewrite(readDesktopSettings, Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ret));
         Write(logger, Path.Combine(output, "log4net.dll"));
+    }
+
+    private static void FitWorldMapTargets(ModuleDefinition module)
+    {
+        var main = module.GetType("Terraria.Main");
+        FieldDefinition Field(string name) => main.Fields.Single(field => field.Name == name);
+        var worldWidth = Field("maxTilesX");
+        var worldHeight = Field("maxTilesY");
+        var mapTargets = Field("mapTarget");
+        var initializedTargets = Field("initMap");
+        var draw = main.Methods.Single(method => method.Name == "DrawToMap");
+        var drawIL = draw.Body.GetILProcessor();
+        var allocate = main.Methods.Single(method => method.Name == "checkMap");
+        var allocateIL = allocate.Body.GetILProcessor();
+        var minimum = module.ImportReference(typeof(Math).GetMethod(nameof(Math.Min), [typeof(int), typeof(int)])!);
+
+        void ShrinkEdge(FieldDefinition worldSize, string chunkSizeName, int index)
+        {
+            var chunkSize = Field(chunkSizeName);
+            var drawSize = draw.Body.Instructions.First(instruction =>
+                instruction.OpCode == OpCodes.Ldsfld && instruction.Operand == chunkSize);
+            if (drawSize.Previous.Operand != worldSize || drawSize.Next.OpCode != OpCodes.Div)
+                throw new InvalidOperationException("The map chunk loop changed.");
+            // The upstream loop uses an inclusive last index.
+            drawIL.InsertBefore(drawSize, Instruction.Create(OpCodes.Ldc_I4_1));
+            drawIL.InsertBefore(drawSize, Instruction.Create(OpCodes.Sub));
+
+            var size = allocate.Body.Variables[index - 1];
+            // The game uses fixed sizes for the edges of the largest world.
+            // Compute the true edge size for the world that is currently open.
+            var oldEdge = allocate.Body.Instructions.Single(instruction =>
+                instruction.Offset == (index == 1 ? 0x004d : 0x005d));
+            var end = allocate.Body.Instructions.Single(instruction =>
+                instruction.Offset == (index == 1 ? 0x005d : 0x006d));
+            for (var instruction = oldEdge; instruction != end; instruction = instruction.Next)
+                Nop(instruction);
+            foreach (var instruction in new[]
+            {
+                Instruction.Create(OpCodes.Ldsfld, worldSize),
+                Instruction.Create(OpCodes.Ldarg, allocate.Parameters[index - 1]),
+                Instruction.Create(OpCodes.Ldsfld, chunkSize),
+                Instruction.Create(OpCodes.Mul),
+                Instruction.Create(OpCodes.Sub),
+                Instruction.Create(OpCodes.Ldsfld, chunkSize),
+                Instruction.Create(OpCodes.Call, minimum),
+                Instruction.Create(OpCodes.Stloc, size)
+            })
+                allocateIL.InsertBefore(end, instruction);
+        }
+
+        ShrinkEdge(worldWidth, "textureMaxWidth", 1);
+        ShrinkEdge(worldHeight, "textureMaxHeight", 2);
+
+        // Old edge textures may have different dimensions after changing worlds.
+        var reset = new MethodDefinition("ReleaseWorldMapTargets", MethodAttributes.Private, module.TypeSystem.Void);
+        reset.Body.InitLocals = true;
+        main.Methods.Add(reset);
+        var enumeratorType = typeof(System.Collections.IEnumerator);
+        var enumerator = new VariableDefinition(module.ImportReference(enumeratorType));
+        reset.Body.Variables.Add(enumerator);
+        var next = Instruction.Create(OpCodes.Ldloc, enumerator);
+        var getCurrent = Instruction.Create(OpCodes.Ldloc, enumerator);
+        var discardNull = Instruction.Create(OpCodes.Pop);
+        var clear = module.ImportReference(typeof(Array).GetMethod(nameof(Array.Clear), [typeof(Array)])!);
+        var resetIL = reset.Body.GetILProcessor();
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldfld, mapTargets),
+            Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(Array).GetMethod(nameof(Array.GetEnumerator))!)),
+            Instruction.Create(OpCodes.Stloc, enumerator),
+            Instruction.Create(OpCodes.Br, next),
+            getCurrent,
+            Instruction.Create(OpCodes.Callvirt, module.ImportReference(enumeratorType.GetProperty("Current")!.GetMethod!)),
+            Instruction.Create(OpCodes.Isinst, module.ImportReference(typeof(IDisposable))),
+            Instruction.Create(OpCodes.Dup),
+            Instruction.Create(OpCodes.Brfalse, discardNull),
+            Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(IDisposable).GetMethod(nameof(IDisposable.Dispose))!)),
+            Instruction.Create(OpCodes.Br, next),
+            discardNull,
+            next,
+            Instruction.Create(OpCodes.Callvirt, module.ImportReference(enumeratorType.GetMethod("MoveNext")!)),
+            Instruction.Create(OpCodes.Brtrue, getCurrent),
+            Instruction.Create(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldfld, mapTargets),
+            Instruction.Create(OpCodes.Call, clear),
+            Instruction.Create(OpCodes.Ldsfld, initializedTargets),
+            Instruction.Create(OpCodes.Call, clear),
+            Instruction.Create(OpCodes.Ret)
+        })
+            resetIL.Append(instruction);
+
+        var firstSize = draw.Body.Instructions.Single(instruction => instruction.Offset == 0x0008);
+        // Preserve the original branch target when inserting the clear path.
+        firstSize.OpCode = OpCodes.Ldsfld;
+        firstSize.Operand = Field("clearMap");
+        var resume = Instruction.Create(OpCodes.Ldsfld, worldWidth);
+        var after = firstSize.Next;
+        drawIL.InsertBefore(after, Instruction.Create(OpCodes.Brfalse, resume));
+        drawIL.InsertBefore(after, Instruction.Create(OpCodes.Ldarg_0));
+        drawIL.InsertBefore(after, Instruction.Create(OpCodes.Call, reset));
+        drawIL.InsertBefore(after, resume);
     }
 
     private static void ApplyHudSafeArea(ModuleDefinition module)
