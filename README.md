@@ -1,0 +1,45 @@
+# Rotating Art Launcher for iOS
+
+An experimental iOS port of [Rotating Art Launcher 2.1.1](https://github.com/FireworkSky/RotatingartLauncher). It targets ARM64 iPhones and iPads running iOS 16 or later. It imports game folders through Files and runs compatible managed SDL3/FNA executables with the .NET 10 Mono interpreter. The native SDL3, FNA3D, FAudio and Theorafile libraries are linked into the app at build time. The port runs without JIT or a jailbreak.
+
+## Install and import
+
+The device IPA requires a valid iOS development signature and a provisioning profile for the target device. Sign it with your sideloading tool, or build a signed copy with the commands below.
+
+In the launcher, tap **+**, browse into a game folder and tap the checkmark. The folder should contain the managed `.exe` or `.dll`, its managed dependencies and its content. For a macOS game bundle, those files are often in `Contents/Resources`. You can also copy the folder into **On My iPhone → Rotating Art Launcher → Games** in Files and refresh the library. Tap the game's entry and select **Play**.
+
+A folder import creates a sandbox copy. Use the Files app to manage imported folders and keep saves you want to retain. The desktop games run in the launcher's process, so a game that crashes or terminates the process can close the launcher.
+
+## Build
+
+Use Xcode 26 with the iOS SDK, the .NET 10 SDK, CMake and Ninja. Select Xcode with `xcode-select` if your Mac has several Xcode installations.
+
+```sh
+dotnet workload install ios
+./scripts/build-ios.sh iossimulator-arm64
+./scripts/build-ios.sh ios-arm64 -p:EnableCodeSigning=false -p:BuildIpa=true
+```
+
+On an Intel Mac, pass `iossimulator-x64` for the simulator. The script downloads the native sources from pinned revisions and builds them for the selected SDK. SDK outputs are under `bin/Release/net10.0-ios/<runtime>/`.
+
+For a signed ARM64 build, select a bundle identifier covered by your provisioning profile.
+
+```sh
+./scripts/build-ios.sh ios-arm64 -p:BuildIpa=true \
+  -p:ApplicationId=com.example.ralaunch \
+  -p:CodesignKey="Apple Development: Your Name" \
+  -p:CodesignProvision="Your development profile"
+```
+
+## Compatibility
+
+- An imported FNA test game was verified on the iPhone 16 Pro simulator. It rendered with OpenGL ES 3 and returned to the launcher on exit. The ARM64 device IPA was built and inspected. Physical-device execution remains unverified.
+- The tested Steam edition of Terraria reached initialization and stopped at the desktop `steam_api` dependency. The library recognizes the original launcher’s game filenames for display. Compatibility with Celeste, Stardew Valley, and the mod loaders remains unverified.
+- Desktop native libraries, the Android MonoMod patches, GOG downloads, EasyTier networking and the Android touch layout editor remain outside this port. SDL provides the runtime input path.
+- The loader targets pure managed executables using the app’s linked native libraries. Platform-specific services, other native dependencies, or runtime detours can require game-specific changes.
+
+The interpreter and static native linking approach follows the [Microsoft iOS interpreter documentation](https://learn.microsoft.com/en-us/dotnet/maui/macios/interpreter) and the [FNA guide for Apple platforms](https://github.com/FNA-XNA/docs/blob/main/docs/appendix/Appendix-C%3A-FNA-on-Apple-Platforms.md). The build adds an SDL base path override so FNA can locate content in the imported game folder.
+
+## License
+
+The port retains the upstream GPLv3 [license](LICENSE), icon and game labels. The native libraries retain their own [license notices](Assets/Notices). Supply your own game files.

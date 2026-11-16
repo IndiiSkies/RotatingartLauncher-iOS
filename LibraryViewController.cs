@@ -1,0 +1,156 @@
+using Foundation;
+using UIKit;
+using UniformTypeIdentifiers;
+
+namespace RotatingArtLauncher;
+
+internal sealed class LibraryViewController : UITableViewController
+{
+    private IReadOnlyList<GameEntry> games = [];
+    private UIDocumentPickerViewController? picker;
+    private bool busy;
+
+    public LibraryViewController() : base(UITableViewStyle.InsetGrouped) { }
+
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        Title = "Games";
+        NavigationController!.NavigationBar.PrefersLargeTitles = true;
+        NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Add, (_, _) => PickFolder());
+        NavigationItem.RightBarButtonItem.AccessibilityLabel = "Import game folder";
+        NavigationItem.LeftBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Refresh, (_, _) => Reload());
+        NavigationItem.LeftBarButtonItem.AccessibilityLabel = "Refresh library";
+    }
+
+    public override void ViewWillAppear(bool animated)
+    {
+        base.ViewWillAppear(animated);
+        Reload();
+    }
+
+    public override nint RowsInSection(UITableView tableView, nint section) => games.Count;
+
+    public override UITableViewCell GetCell(UITableView tableView, NSIndexPath indexPath)
+    {
+        const string identifier = "game";
+        var cell = tableView.DequeueReusableCell(identifier) ??
+            new UITableViewCell(UITableViewCellStyle.Default, identifier);
+        var game = games[indexPath.Row];
+        using var content = cell.DefaultContentConfiguration;
+        content.Text = game.Title;
+        var folderName = Path.GetFileName(Path.GetDirectoryName(game.AssemblyPath));
+        if (folderName != game.Title)
+            content.SecondaryText = folderName;
+        content.Image = UIImage.GetSystemImage("gamecontroller");
+        cell.ContentConfiguration = content;
+        cell.Accessory = UITableViewCellAccessory.DisclosureIndicator;
+        return cell;
+    }
+
+    public override void RowSelected(UITableView tableView, NSIndexPath indexPath)
+    {
+        tableView.DeselectRow(indexPath, true);
+        if (busy)
+            return;
+
+        var game = games[indexPath.Row];
+        var sheet = UIAlertController.Create(game.Title, Path.GetFileName(game.AssemblyPath), UIAlertControllerStyle.Alert);
+        sheet.AddAction(UIAlertAction.Create("Cancel", UIAlertActionStyle.Cancel, null));
+        sheet.AddAction(UIAlertAction.Create("Play", UIAlertActionStyle.Default, _ =>
+        {
+            SetBusy(true);
+            // Let UIKit dismiss the confirmation before SDL takes over the main thread.
+            NSTimer.CreateScheduledTimer(TimeSpan.FromMilliseconds(400), _ => Launch(game));
+        }));
+        PresentViewController(sheet, true, null);
+    }
+
+    private void Launch(GameEntry game)
+    {
+        var window = View?.Window;
+        try
+        {
+            var result = GameRuntime.Run(game);
+            Console.WriteLine($"RAL: {game.Title} exited with code {result}");
+            if (result != 0)
+                ShowMessage(game.Title, $"The game exited with code {result}.");
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            ShowMessage("Couldn’t start game", error.GetBaseException().Message);
+        }
+        finally
+        {
+            window?.MakeKeyAndVisible();
+            SetBusy(false);
+        }
+    }
+
+    private void PickFolder()
+    {
+        picker = new UIDocumentPickerViewController([UTTypes.Folder], asCopy: false);
+        picker.DidPickDocumentAtUrls += async (_, selection) =>
+        {
+            picker = null;
+            if (selection.Urls.FirstOrDefault() is not { } url)
+                return;
+
+            SetBusy(true);
+            try
+            {
+                await Task.Run(() => GameLibrary.Import(url));
+                Reload();
+            }
+            catch (Exception error)
+            {
+                ShowMessage("Couldn’t import folder", error.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        };
+        picker.WasCancelled += (_, _) => picker = null;
+        PresentViewController(picker, true, null);
+    }
+
+    private void Reload()
+    {
+        try
+        {
+            games = GameLibrary.Read();
+        }
+        catch (IOException error)
+        {
+            ShowMessage("Couldn’t open library", error.Message);
+        }
+
+        TableView.BackgroundView = games.Count == 0
+            ? new UILabel
+            {
+                Text = "Tap + to import a game folder.\nKeep the executable and its content together.",
+                TextColor = UIColor.SecondaryLabel,
+                TextAlignment = UITextAlignment.Center,
+                Lines = 0
+            }
+            : null;
+        TableView.ReloadData();
+    }
+
+    private void SetBusy(bool value)
+    {
+        busy = value;
+        NavigationItem.RightBarButtonItem!.Enabled = !value;
+        NavigationItem.LeftBarButtonItem!.Enabled = !value;
+        Title = value ? "Please wait…" : "Games";
+    }
+
+    private void ShowMessage(string title, string text)
+    {
+        var alert = UIAlertController.Create(title, text, UIAlertControllerStyle.Alert);
+        alert.AddAction(UIAlertAction.Create("OK", UIAlertActionStyle.Default, null));
+        PresentViewController(alert, true, null);
+    }
+}

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <ApplicationId>com.ralaunch.ios</ApplicationId>
+    <ApplicationTitle>Rotating Art Launcher</ApplicationTitle>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseInterpreter>true</UseInterpreter>
+    <TrimMode>partial</TrimMode>
+    <MtouchNoSymbolStrip>true</MtouchNoSymbolStrip>
+    <_ExportSymbolsExplicitly>false</_ExportSymbolsExplicitly>
+    <OptimizePNGs>false</OptimizePNGs>
+    <NativeBuildDir>$(MSBuildProjectDirectory)/.artifacts/$(RuntimeIdentifier)</NativeBuildDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="$(AssemblyName)" />
+    <LinkerArgument Include="-Wl,-export_dynamic" />
+    <BundleResource Include="Assets/**/*;LICENSE" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <NativeReference Include="$(NativeBuildDir)/_deps/sdl3-build/libSDL3.a">
+      <Kind>Static</Kind>
+      <ForceLoad>true</ForceLoad>
+      <Frameworks>AudioToolbox AVFoundation CoreAudio CoreBluetooth CoreGraphics CoreHaptics CoreMedia CoreMotion CoreVideo Foundation GameController Metal OpenGLES QuartzCore UIKit</Frameworks>
+      <WeakFrameworks>UniformTypeIdentifiers</WeakFrameworks>
+    </NativeReference>
+    <NativeReference Include="$(NativeBuildDir)/_deps/faudio-build/libFAudio.a;$(NativeBuildDir)/_deps/fna3d-build/libFNA3D.a;$(NativeBuildDir)/_deps/fna3d-build/libmojoshader.a;$(NativeBuildDir)/libtheorafile.a">
+      <Kind>Static</Kind>
+      <ForceLoad>true</ForceLoad>
+    </NativeReference>
+  </ItemGroup>
+  <!-- Keep the .NET libraries available to imported games. Only trim the launcher’s UIKit bindings. -->
+  <Target Name="PreserveGameRuntime" BeforeTargets="PrepareForILLink">
+    <ItemGroup>
+      <ManagedAssemblyToLink Update="@(ManagedAssemblyToLink)" Condition="'%(Filename)' != 'Microsoft.iOS'" TrimMode="copy" />
+    </ItemGroup>
+  </Target>
+  <!-- File providers can attach Finder metadata to generated app bundles. -->
+  <Target Name="RemoveBundleFinderMetadata" BeforeTargets="_CodesignAppBundle"
+          Condition="'$(AppBundleDir)' != '' And Exists('$(AppBundleDir)')">
+    <Exec Command="/usr/bin/xattr -dr com.apple.FinderInfo &quot;$(AppBundleDir)&quot; 2&gt;/dev/null || true" />
+  </Target>
+</Project>
