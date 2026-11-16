@@ -14,4 +14,12 @@ cmake -S Native -B "$native_dir" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" \
     -DCMAKE_OSX_ARCHITECTURES="$architecture" -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
 cmake --build "$native_dir" --target SDL3-static FAudio-static FNA3D mojoshader theorafile
+if [[ -n "${RAL_TERRARIA_EXE:-}" ]]; then
+    terraria_aot_dir=$(mktemp -d "${TMPDIR:-/tmp}/ral-terraria-aot.XXXXXX")
+    trap 'rm -r -- "$terraria_aot_dir"' EXIT
+    dotnet run --project scripts/prepare-terraria-aot/PrepareTerrariaAot.csproj -c Release -- \
+        "$RAL_TERRARIA_EXE" "$terraria_aot_dir"
+    set -- --artifacts-path "$PWD/.artifacts/terraria-aot-build" \
+        "-p:TerrariaAotDirectory=$terraria_aot_dir" "$@"
+fi
 dotnet build RotatingArtLauncher.iOS.csproj -c Release -r "$runtime" "$@"

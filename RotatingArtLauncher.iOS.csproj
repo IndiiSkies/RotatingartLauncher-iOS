@@ -5,8 +5,8 @@
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
     <ApplicationId>com.ralaunch.ios</ApplicationId>
     <ApplicationTitle>Rotating Art Launcher</ApplicationTitle>
-    <ApplicationDisplayVersion>0.1.4</ApplicationDisplayVersion>
-    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.5</ApplicationDisplayVersion>
+    <ApplicationVersion>6</ApplicationVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseInterpreter>true</UseInterpreter>
@@ -17,10 +17,18 @@
     <NativeBuildDir>$(MSBuildProjectDirectory)/.artifacts/$(RuntimeIdentifier)</NativeBuildDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="scripts/**/*.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <TrimmerRootAssembly Include="$(AssemblyName)" />
     <LinkerArgument Include="-Wl,-export_dynamic" />
     <BundleResource Include="Assets/**/*;LICENSE" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(TerrariaAotDirectory)' != ''">
+    <MtouchInterpreter>all,-Terraria</MtouchInterpreter>
+    <DefineConstants>$(DefineConstants);TERRARIA_AOT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TerrariaAotDirectory)' != ''">
+    <Reference Include="$(TerrariaAotDirectory)/*.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
     <NativeReference Include="$(NativeBuildDir)/_deps/sdl3-build/libSDL3.a">

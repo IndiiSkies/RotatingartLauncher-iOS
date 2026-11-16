@@ -84,23 +84,31 @@ internal sealed class LibraryViewController : UITableViewController
     private void Launch(GameEntry game)
     {
         var window = View?.Window;
+        string? messageTitle = null;
+        string? message = null;
         try
         {
             var result = GameRuntime.Run(game, InputProfile.Load(game));
             Console.WriteLine($"RAL: {game.Title} exited with code {result}");
             if (result != 0)
-                ShowMessage(game.Title, $"The game exited with code {result}.");
+            {
+                messageTitle = game.Title;
+                message = $"The game exited with code {result}.";
+            }
         }
         catch (Exception error)
         {
             Console.Error.WriteLine(error);
-            ShowMessage("Couldn’t start game", error.GetBaseException().Message);
+            messageTitle = $"{game.Title} stopped";
+            message = error.GetBaseException().Message;
         }
         finally
         {
             window?.MakeKeyAndVisible();
             SetBusy(false);
         }
+        if (message is not null)
+            ShowMessage(messageTitle!, message);
     }
 
     private void PickFolder()

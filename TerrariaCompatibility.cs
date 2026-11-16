@@ -34,6 +34,10 @@ internal static class TerrariaCompatibility
         // Skip the desktop screenshot encoder in DrawTick. System.Drawing's
         // image codecs are unavailable in the iOS runtime.
         image.AsSpan(0x3FC55C, 10).Clear(); // nop (load capture manager and call DrawTick)
+
+        // Use EndDraw's Mono branch. Its desktop frame-skip heuristic otherwise
+        // requests full collections that pause iOS Mono's world-generation worker.
+        image[0x3FC3AC] = 0x17; // ldc.i4.1 (skip the opportunistic generation-2 collections)
         return image;
     }
 

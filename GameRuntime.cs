@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using Foundation;
 
 namespace RotatingArtLauncher;
 
@@ -32,7 +33,8 @@ internal static class GameRuntime
         var directory = Path.GetDirectoryName(game.AssemblyPath)!;
         var previousDirectory = Directory.GetCurrentDirectory();
         var terrariaImage = TerrariaCompatibility.PrepareExecutable(game.AssemblyPath);
-        var context = new GameLoadContext(directory, terrariaImage is not null);
+        var terrariaAotPath = terrariaImage is not null ? BundledTerrariaAssembly() : null;
+        var context = new GameLoadContext(directory, terrariaImage is not null, terrariaAotPath);
         SetMainReady();
         SetEventPump(true);
         SetHint("SDL_TOUCH_MOUSE_EVENTS", profile.Get("Touch", "On") == "Off" ? "1" : "0");
@@ -53,6 +55,11 @@ internal static class GameRuntime
         SetHint("FNA3D_OPENGL_FORCE_ES3", "1");
         SetHint("RAL_GAME_ROOT", Path.EndsInDirectorySeparator(directory) ? directory : directory + "/");
         AppDomain.CurrentDomain.AssemblyResolve += context.ResolveEmbeddedDependency;
+        if (terrariaAotPath is not null)
+        {
+            AssemblyLoadContext.Default.Resolving += context.ResolveBundledDependency;
+            AssemblyLoadContext.Default.ResolvingUnmanagedDll += context.ResolveBundledNativeLibrary;
+        }
         var previousHighDpi = Environment.GetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI");
         if (terrariaImage is not null)
             Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", "1");
@@ -60,13 +67,18 @@ internal static class GameRuntime
         {
             using var controls = new GameControls(profile);
             Directory.SetCurrentDirectory(directory);
-            using var patchedImage = terrariaImage is null ? null : new MemoryStream(terrariaImage, writable: false);
+            using var patchedImage = terrariaImage is not null && terrariaAotPath is null
+                ? new MemoryStream(terrariaImage, writable: false) : null;
+            // XNB readers resolve assembly names on worker threads. Share the
+            // default context for the bundled game and its compiled references.
+            var loadContext = terrariaAotPath is null ? context : AssemblyLoadContext.Default;
             var assembly = patchedImage is null
-                ? context.LoadFromAssemblyPath(game.AssemblyPath)
-                : context.LoadFromStream(patchedImage);
-            using var reflection = context.EnterContextualReflection();
-            if (patchedImage is not null)
+                ? loadContext.LoadFromAssemblyPath(terrariaAotPath ?? game.AssemblyPath)
+                : loadContext.LoadFromStream(patchedImage);
+            using var reflection = loadContext.EnterContextualReflection();
+            if (terrariaImage is not null)
             {
+                Console.WriteLine($"RAL: Terraria startup mode {(terrariaAotPath is null ? "interpreter" : "bundled Mono AOT")}");
                 context.EmbeddedLibraryOwner = assembly;
                 controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly);
             }
@@ -83,6 +95,11 @@ internal static class GameRuntime
         finally
         {
             AppDomain.CurrentDomain.AssemblyResolve -= context.ResolveEmbeddedDependency;
+            if (terrariaAotPath is not null)
+            {
+                AssemblyLoadContext.Default.Resolving -= context.ResolveBundledDependency;
+                AssemblyLoadContext.Default.ResolvingUnmanagedDll -= context.ResolveBundledNativeLibrary;
+            }
             Quit();
             if (terrariaImage is not null)
                 Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", previousHighDpi);
@@ -93,9 +110,24 @@ internal static class GameRuntime
         }
     }
 
-    private sealed class GameLoadContext(string directory, bool terrariaCompatibility) : AssemblyLoadContext
+    private static string? BundledTerrariaAssembly()
+    {
+#if TERRARIA_AOT
+        var path = Path.Combine(NSBundle.MainBundle.BundlePath, "Terraria.dll");
+        return File.Exists(path) ? path : null;
+#else
+        return null;
+#endif
+    }
+
+    private sealed class GameLoadContext(string directory, bool terrariaCompatibility, string? terrariaAotPath) : AssemblyLoadContext
     {
         public Assembly? EmbeddedLibraryOwner { get; set; }
+
+        public Assembly? ResolveBundledDependency(AssemblyLoadContext _, AssemblyName name) =>
+            name.Name is { Length: > 0 } simpleName ? LoadGameAssembly(simpleName) : null;
+
+        public IntPtr ResolveBundledNativeLibrary(Assembly _, string name) => LoadUnmanagedDll(name);
 
         protected override Assembly? Load(AssemblyName name)
         {
@@ -148,6 +180,13 @@ internal static class GameRuntime
             var loaded = Assemblies.FirstOrDefault(assembly => assembly.GetName().Name == simpleName);
             if (loaded is not null)
                 return loaded;
+
+            if (terrariaAotPath is not null)
+            {
+                var bundled = Path.Combine(Path.GetDirectoryName(terrariaAotPath)!, simpleName + ".dll");
+                if (File.Exists(bundled))
+                    return Default.LoadFromAssemblyPath(bundled);
+            }
 
             var path = Path.Combine(directory, simpleName + ".dll");
             if (File.Exists(path))
