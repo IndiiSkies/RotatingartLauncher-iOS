@@ -176,6 +176,11 @@ internal static class TerrariaCompatibility
         var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
         var background = preferPerformance ? main.GetField("BackgroundEnabled", flags) : null;
         var frameSkip = preferPerformance ? main.GetField("FrameSkipMode", flags) : null;
+        var lowMemoryDevice = preferPerformance && !ObjCRuntime.Runtime.Arch.Equals(ObjCRuntime.Arch.SIMULATOR) &&
+            Foundation.NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
+        var lightingMode = lowMemoryDevice ? assembly.GetType("Terraria.Lighting")?.GetProperty("Mode", flags) : null;
+        var lightingEveryFrame = lowMemoryDevice ? main.GetField("LightingEveryFrame", flags) : null;
+        var gameZoom = lowMemoryDevice ? main.GetField("GameZoomTarget", flags) : null;
         (int Width, int Height) applied = default;
         var appliedPerformance = false;
         return () =>
@@ -200,6 +205,15 @@ internal static class TerrariaCompatibility
                 background?.SetValue(null, false);
                 if (frameSkip is not null)
                     frameSkip.SetValue(null, Enum.ToObject(frameSkip.FieldType, 1));
+                if (lightingMode?.SetMethod is not null && lightingEveryFrame is not null && gameZoom is not null)
+                {
+                    // Retro lighting at 100% zoom can draw straight to the
+                    // backbuffer, avoiding Terraria's full-size world targets.
+                    gameZoom.SetValue(null, 1f);
+                    lightingEveryFrame.SetValue(null, true);
+                    lightingMode.SetValue(null, Enum.Parse(lightingMode.PropertyType, "Retro"));
+                    Console.WriteLine("RAL: selected direct-render Retro lighting");
+                }
                 Console.WriteLine("RAL: tModLoader performance mode enabled");
             }
             Console.WriteLine($"RAL: drawable {width}x{height}, Terraria {(int)currentWidth.GetValue(null)!}x{(int)currentHeight.GetValue(null)!}");
