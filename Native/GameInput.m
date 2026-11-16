@@ -2,13 +2,18 @@
 #include "events/SDL_keyboard_c.h"
 #include "events/SDL_mouse_c.h"
 #import <UIKit/UIKit.h>
+#include <TargetConditionals.h>
 
 // Use SDL's input state as well as its event queue. FNA polls both.
 static const SDL_MouseID virtualMouse = 0x52414c;
 
 static SDL_Window *GameWindow(void)
 {
-    return SDL_GL_GetCurrentWindow();
+    SDL_Window *window = SDL_GL_GetCurrentWindow();
+    if (!window) {
+        window = SDL_GetKeyboardFocus();
+    }
+    return window ? window : SDL_GetMouseFocus();
 }
 
 SDL_DECLSPEC void *RAL_GameWindow(void)
@@ -56,4 +61,55 @@ SDL_DECLSPEC void RAL_MovePointer(float x, float y, bool relative)
     SDL_SendMouseMotion(0, window, virtualMouse, false,
         SDL_clamp(x * width, 0.0f, (float)(width - 1)),
         SDL_clamp(y * height, 0.0f, (float)(height - 1)));
+}
+
+SDL_DECLSPEC int RAL_AutomaticRenderPercent(void)
+{
+    return TARGET_OS_SIMULATOR ? 50 : 75;
+}
+
+SDL_DECLSPEC bool RAL_MetalAvailable(void)
+{
+#if TARGET_OS_SIMULATOR
+    return false;
+#else
+    return SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_MSL, "metal");
+#endif
+}
+
+double RAL_UIKitRenderScale(void)
+{
+    const char *value = SDL_GetHint("RAL_RENDER_SCALE");
+    return value ? SDL_clamp(SDL_atof(value), 0.5, 1.0) : 1.0;
+}
+
+static Uint32 frameSerial;
+
+SDL_DECLSPEC Uint32 RAL_FrameSerial(void)
+{
+    return frameSerial;
+}
+
+void RAL_MeasurePresent(void)
+{
+    frameSerial++;
+    if (!SDL_GetHintBoolean("RAL_MEASURE_FRAMES", false)) {
+        return;
+    }
+
+    static Uint64 start;
+    static unsigned int frames;
+    Uint64 now = SDL_GetTicksNS();
+    if (!start || now - start > SDL_NS_PER_SECOND * 20) {
+        start = now;
+        frames = 0;
+    }
+    if (now - start >= SDL_NS_PER_SECOND * 5) {
+        SDL_Log("RAL: %.1f frame submissions/sec (%u in %.2f s)",
+            frames * (double)SDL_NS_PER_SECOND / (now - start), frames,
+            (now - start) / (double)SDL_NS_PER_SECOND);
+        start = now;
+        frames = 0;
+    }
+    frames++;
 }

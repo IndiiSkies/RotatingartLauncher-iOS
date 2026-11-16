@@ -18,7 +18,9 @@ Select a game in the library and tap **Controls** before playing. The launcher s
 - **Tap and drag** aims at the touch position and holds the left mouse button. **Aim only** lets you aim without clicking. **Trackpad** moves the pointer relative to your finger.
 - A physical keyboard, mouse, and supported controller use SDL input. Controller shortcuts can also emit keys or mouse buttons, and the right analog stick can optionally aim the mouse. Turn **On-screen controls** off to hide the overlay.
 
-The supported Terraria build requests landscape and resizes its backbuffer to match the SDL drawable in pixels after loading. The drawable can change when the window changes size.
+The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses 50% on simulators and 75% on devices. Select **Native** for full device resolution. Touch and pointer coordinates follow the window at every scale.
+
+**Graphics backend → Automatic** selects Metal on physical devices when SDL reports support. **OpenGL ES** is available as a manual override. The tested iPhone simulator uses software OpenGL.
 
 ## Build
 

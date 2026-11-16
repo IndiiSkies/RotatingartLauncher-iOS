@@ -3,10 +3,10 @@ using UIKit;
 
 namespace RotatingArtLauncher;
 
-internal sealed class ControlsViewController(InputProfile profile) : UITableViewController(UITableViewStyle.InsetGrouped)
+internal sealed class ControlsViewController(InputProfile profile, bool terraria) : UITableViewController(UITableViewStyle.InsetGrouped)
 {
-    private static readonly string[] ModeLabels = ["On-screen controls", "Touch pointer", "Controller right stick"];
-    private static readonly string[] ModeIds = ["Touch", "Pointer", "Stick"];
+    private static readonly string[] ModeLabels = ["On-screen controls", "Touch pointer", "Controller right stick", "Render scale", "Graphics backend"];
+    private static readonly string[] ModeIds = ["Touch", "Pointer", "Stick", "RenderScale", "Renderer"];
 
     public override void ViewDidLoad()
     {
@@ -18,14 +18,14 @@ internal sealed class ControlsViewController(InputProfile profile) : UITableView
 
     public override nint RowsInSection(UITableView tableView, nint section) => section switch
     {
-        0 => ModeIds.Length,
+        0 => terraria ? ModeIds.Length : 3,
         1 => InputProfile.TouchBindings.Length,
         _ => InputProfile.ControllerButtons.Length
     };
 
     public override string TitleForHeader(UITableView tableView, nint section) => section switch
     {
-        0 => "Input",
+        0 => terraria ? "Input and display" : "Input",
         1 => "Touch bindings",
         _ => "Controller shortcuts"
     };
@@ -60,8 +60,14 @@ internal sealed class ControlsViewController(InputProfile profile) : UITableView
         alert.AddAction(UIAlertAction.Create("Cancel", UIAlertActionStyle.Cancel, null));
         if (indexPath.Section == 0)
         {
-            var options = id == "Pointer" ? new[] { "Tap and drag", "Aim only", "Trackpad" } :
-                id == "Stick" ? new[] { "In-game binding", "Mouse aim" } : ["On", "Off"];
+            string[] options = id switch
+            {
+                "Pointer" => ["Tap and drag", "Aim only", "Trackpad"],
+                "Stick" => ["In-game binding", "Mouse aim"],
+                "RenderScale" => ["Automatic", "50%", "75%", "Native"],
+                "Renderer" => ["Automatic", "OpenGL ES"],
+                _ => ["On", "Off"]
+            };
             foreach (var option in options)
                 alert.AddAction(UIAlertAction.Create(option, UIAlertActionStyle.Default, _ => Save(id, option)));
         }
@@ -117,6 +123,7 @@ internal sealed class ControlsViewController(InputProfile profile) : UITableView
             {
                 "Pointer" => "Tap and drag",
                 "Stick" => "In-game binding",
+                "RenderScale" or "Renderer" => "Automatic",
                 _ => "On"
             });
         }

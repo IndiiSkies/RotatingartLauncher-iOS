@@ -12,8 +12,9 @@ internal sealed class GameControls : IDisposable
     private readonly NSObject backgroundObserver;
     private readonly InputProfile profile;
     private readonly Dictionary<string, int> bindings = new(StringComparer.Ordinal);
-    private readonly HashSet<int> sent = [];
+    private readonly Dictionary<int, uint> sent = [];
     private readonly HashSet<int> wanted = [];
+    private readonly List<int> released = [];
     private readonly int[] controllerBindings;
     private readonly bool controllerAim;
     private TouchSurface? surface;
@@ -98,22 +99,28 @@ internal sealed class GameControls : IDisposable
             }
         }
 
-        foreach (var binding in sent)
-            if (!wanted.Contains(binding))
-                SdlInput.Send(binding, false);
+        // FNA polls SDL state. Give the game a frame to observe a short press.
+        var frame = SdlInput.FrameSerial();
+        released.Clear();
+        foreach (var (binding, pressedFrame) in sent)
+            if (!wanted.Contains(binding) && frame != pressedFrame)
+                released.Add(binding);
+
+        foreach (var binding in released)
+        {
+            SdlInput.Send(binding, false);
+            sent.Remove(binding);
+        }
 
         foreach (var binding in wanted)
-            if (!sent.Contains(binding))
+            if (sent.TryAdd(binding, frame))
                 SdlInput.Send(binding, true);
-
-        sent.Clear();
-        sent.UnionWith(wanted);
     }
 
     private void Release()
     {
         surface?.ClearTouches();
-        foreach (var binding in sent)
+        foreach (var binding in sent.Keys)
             SdlInput.Send(binding, false);
         sent.Clear();
     }

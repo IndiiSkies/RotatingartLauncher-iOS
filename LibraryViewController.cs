@@ -61,7 +61,7 @@ internal sealed class LibraryViewController : UITableViewController
         {
             try
             {
-                NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game)), true);
+                NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game), game.Title == "Terraria"), true);
             }
             catch (IOException error)
             {
