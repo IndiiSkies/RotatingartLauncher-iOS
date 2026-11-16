@@ -19,13 +19,47 @@ internal sealed class LibraryViewController : UITableViewController
         NavigationController!.NavigationBar.PrefersLargeTitles = true;
         NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Add, (_, _) => PickFolder());
         NavigationItem.RightBarButtonItem.AccessibilityLabel = "Import game folder";
-        NavigationItem.LeftBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Refresh, (_, _) => Reload());
+        NavigationItem.LeftBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Refresh, (_, _) => RefreshLibrary());
         NavigationItem.LeftBarButtonItem.AccessibilityLabel = "Refresh library";
     }
 
     public override void ViewWillAppear(bool animated)
     {
         base.ViewWillAppear(animated);
+        Reload();
+    }
+
+    public override void ViewDidAppear(bool animated)
+    {
+        base.ViewDidAppear(animated);
+        if (GameLibrary.HasBundledGamesToInstall())
+            RefreshLibrary();
+    }
+
+    private async void RefreshLibrary()
+    {
+        if (busy)
+            return;
+        if (!GameLibrary.HasBundledGamesToInstall())
+        {
+            Reload();
+            return;
+        }
+
+        SetBusy(true);
+        Title = "Preparing games…";
+        try
+        {
+            await Task.Run(GameLibrary.InstallBundledGames);
+        }
+        catch (Exception error)
+        {
+            ShowMessage("Couldn’t prepare bundled games", error.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
         Reload();
     }
 
