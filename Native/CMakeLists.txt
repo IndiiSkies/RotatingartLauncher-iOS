@@ -27,6 +27,31 @@ FetchContent_Declare(Theorafile
 FetchContent_MakeAvailable(SDL3 FAudio FNA3D MojoShader Theorafile)
 target_sources(SDL3-static PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/GameInput.m")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/GameInput.m" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+# Trace backing allocations in SDL's Metal driver, including resources that SDL
+# creates when cycling a buffer or texture already referenced by a command buffer.
+set(sdl_metal "${sdl3_SOURCE_DIR}/src/gpu/metal/SDL_gpu_metal.m")
+file(READ "${sdl_metal}" metal_source)
+if(NOT metal_source MATCHES "RAL_LogMetalAllocation")
+    set(texture_anchor "    metalTexture = (MetalTexture *)SDL_calloc")
+    set(buffer_anchor "    metalBuffer = SDL_calloc")
+    set(uniform_anchor "    uniformBuffer = SDL_calloc")
+    foreach(anchor IN ITEMS "${texture_anchor}" "${buffer_anchor}" "${uniform_anchor}")
+        string(FIND "${metal_source}" "${anchor}" offset)
+        if(offset EQUAL -1)
+            message(FATAL_ERROR "SDL Metal allocation sites changed; update the diagnostic patch")
+        endif()
+    endforeach()
+    string(REPLACE "#include \"SDL_internal.h\"" "#include \"SDL_internal.h\"\nextern void RAL_LogMetalAllocation(const char *, Uint64, Uint32, Uint32, Uint32);" metal_source "${metal_source}")
+    string(REPLACE "${texture_anchor}" [=[    RAL_LogMetalAllocation((createinfo->usage & (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))
+        ? "render-target" : "texture", texture.allocatedSize, createinfo->width, createinfo->height, createinfo->usage);
+    metalTexture = (MetalTexture *)SDL_calloc]=] metal_source "${metal_source}")
+    string(REPLACE "${buffer_anchor}" [=[    RAL_LogMetalAllocation((resourceOptions & MTLResourceStorageModeMask) == MTLResourceStorageModePrivate
+        ? "gpu-buffer" : "transfer-buffer", bufferHandle.allocatedSize, size, 0, (Uint32)resourceOptions);
+    metalBuffer = SDL_calloc]=] metal_source "${metal_source}")
+    string(REPLACE "${uniform_anchor}" [=[    RAL_LogMetalAllocation("uniform-buffer", bufferHandle.allocatedSize, size, 0, 0);
+    uniformBuffer = SDL_calloc]=] metal_source "${metal_source}")
+    file(WRITE "${sdl_metal}" "${metal_source}")
+endif()
 # FNA finds Content relative to SDL_GetBasePath on iOS. Let the app select
 # the imported game's directory for the session, even after SDL caches its own path.
 set(sdl_filesystem "${sdl3_SOURCE_DIR}/src/filesystem/SDL_filesystem.c")

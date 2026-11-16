@@ -3,7 +3,48 @@
 #include "events/SDL_mouse_c.h"
 #import <UIKit/UIKit.h>
 #import <Metal/Metal.h>
+#include <mach/mach.h>
+#include <os/proc.h>
+#include <os/log.h>
 #include <TargetConditionals.h>
+
+static SDL_AtomicInt memoryTraceEnabled;
+
+void RAL_LogMetalAllocation(const char *kind, Uint64 bytes, Uint32 width, Uint32 height, Uint32 flags)
+{
+    if (!SDL_GetAtomicInt(&memoryTraceEnabled) || bytes < 1024 * 1024 ||
+        os_proc_available_memory() >= 256 * 1024 * 1024) {
+        return;
+    }
+
+    os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEFAULT,
+        "RAL Metal allocation: %{public}s bytes=%{public}llu width=%{public}u height=%{public}u flags=%{public}x",
+        kind, (unsigned long long)bytes, width, height, flags);
+}
+
+SDL_DECLSPEC void RAL_LogMemory(Uint64 managedLive, Uint64 managedAllocated, int fullCollections)
+{
+    SDL_SetAtomicInt(&memoryTraceEnabled, 1);
+    task_vm_info_data_t vm = {0};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &count) != KERN_SUCCESS ||
+        count < TASK_VM_INFO_REV1_COUNT) {
+        return;
+    }
+
+    static id<MTLDevice> metal;
+    static dispatch_once_t initialized;
+    dispatch_once(&initialized, ^{ metal = MTLCreateSystemDefaultDevice(); });
+    os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEFAULT,
+        "RAL memory MiB: footprint=%{public}llu headroom=%{public}llu managed=%{public}llu managedAllocated=%{public}llu metal=%{public}llu compressed=%{public}llu fullGC=%{public}d",
+        (unsigned long long)(vm.phys_footprint >> 20),
+        (unsigned long long)(os_proc_available_memory() >> 20),
+        (unsigned long long)(managedLive >> 20),
+        (unsigned long long)(managedAllocated >> 20),
+        (unsigned long long)(metal.currentAllocatedSize >> 20),
+        (unsigned long long)(vm.compressed >> 20),
+        fullCollections);
+}
 
 // Use SDL's input state as well as its event queue. FNA polls both.
 static const SDL_MouseID virtualMouse = 0x52414c;

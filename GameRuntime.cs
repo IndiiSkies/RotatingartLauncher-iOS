@@ -24,6 +24,9 @@ internal static class GameRuntime
     [DllImport("__Internal", EntryPoint = "SDL_Quit")]
     private static extern void Quit();
 
+    [DllImport("__Internal", EntryPoint = "RAL_LogMemory")]
+    private static extern void LogMemory(ulong managedLive, ulong managedAllocated, int fullCollections);
+
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The project copies the .NET libraries for external games.")]
     public static int Run(GameEntry game, InputProfile profile)
     {
@@ -67,6 +70,12 @@ internal static class GameRuntime
             Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", "1");
         try
         {
+            // Keep sampling when the game thread is busy entering the world.
+            using var memoryTrace = NSProcessInfo.ProcessInfo.Arguments.Contains("--ral-memory-trace", StringComparer.Ordinal)
+                ? new Timer(_ => LogMemory((ulong)GC.GetTotalMemory(false),
+                    (ulong)GC.GetTotalAllocatedBytes(false), GC.CollectionCount(GC.MaxGeneration)),
+                    null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250))
+                : null;
             using var controls = new GameControls(profile);
             Directory.SetCurrentDirectory(directory);
             using var patchedImage = terrariaImage is not null && terrariaAotPath is null
