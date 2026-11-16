@@ -41,6 +41,30 @@ if(NOT filesystem_source MATCHES "RAL_GAME_ROOT")
     file(WRITE "${sdl_filesystem}" "${filesystem_source}")
 endif()
 file(COPY "${mojoshader_SOURCE_DIR}/" DESTINATION "${fna3d_SOURCE_DIR}/MojoShader")
+# With SDL3, the UIKit drawable is exposed as window properties. Binding
+# framebuffer 0 on iOS does not draw into the EAGL view.
+set(fna3d_opengl "${fna3d_SOURCE_DIR}/src/FNA3D_Driver_OpenGL.c")
+file(READ "${fna3d_opengl}" opengl_source)
+if(NOT opengl_source MATCHES "SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER")
+    set(uikit_backbuffer "/* UIKit needs special treatment for backbuffer behavior */\n#ifdef SDL_VIDEO_DRIVER_UIKIT")
+    string(FIND "${opengl_source}" "${uikit_backbuffer}" uikit_backbuffer_index)
+    if(uikit_backbuffer_index EQUAL -1)
+        message(FATAL_ERROR "FNA3D UIKit backbuffer changed; update the SDL3 patch")
+    endif()
+    string(REPLACE "${uikit_backbuffer}" [=[/* UIKit needs special treatment for backbuffer behavior */
+#if defined(USE_SDL3) && defined(SDL_PLATFORM_IOS)
+    SDL_PropertiesID windowProps = SDL_GetWindowProperties(
+        (SDL_Window*) presentationParameters->deviceWindowHandle
+    );
+    renderer->realBackbufferFBO = (GLuint) SDL_GetNumberProperty(
+        windowProps, SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0
+    );
+    renderer->realBackbufferRBO = (GLuint) SDL_GetNumberProperty(
+        windowProps, SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0
+    );
+#elif defined(SDL_VIDEO_DRIVER_UIKIT)]=] opengl_source "${opengl_source}")
+    file(WRITE "${fna3d_opengl}" "${opengl_source}")
+endif()
 add_subdirectory("${fna3d_SOURCE_DIR}" "${fna3d_BINARY_DIR}")
 
 add_library(theorafile STATIC "${theorafile_SOURCE_DIR}/theorafile.c")

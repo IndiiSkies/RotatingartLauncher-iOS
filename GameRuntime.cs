@@ -30,7 +30,8 @@ internal static class GameRuntime
 
         var directory = Path.GetDirectoryName(game.AssemblyPath)!;
         var previousDirectory = Directory.GetCurrentDirectory();
-        var context = new GameLoadContext(directory);
+        var terrariaImage = TerrariaCompatibility.PrepareExecutable(game.AssemblyPath);
+        var context = new GameLoadContext(directory, terrariaImage is not null);
         SetMainReady();
         SetEventPump(true);
         SetHint("SDL_TOUCH_MOUSE_EVENTS", "1");
@@ -42,7 +43,12 @@ internal static class GameRuntime
         try
         {
             Directory.SetCurrentDirectory(directory);
-            var assembly = context.LoadFromAssemblyPath(game.AssemblyPath);
+            using var patchedImage = terrariaImage is null ? null : new MemoryStream(terrariaImage, writable: false);
+            var assembly = patchedImage is null
+                ? context.LoadFromAssemblyPath(game.AssemblyPath)
+                : context.LoadFromStream(patchedImage);
+            if (patchedImage is not null)
+                context.EmbeddedLibraryOwner = assembly;
             using var reflection = context.EnterContextualReflection();
             var entry = assembly.EntryPoint ?? throw new InvalidOperationException("This assembly has no entry point.");
             var parameters = entry.GetParameters();
@@ -64,13 +70,18 @@ internal static class GameRuntime
         }
     }
 
-    private sealed class GameLoadContext(string directory) : AssemblyLoadContext
+    private sealed class GameLoadContext(string directory, bool terrariaCompatibility) : AssemblyLoadContext
     {
+        public Assembly? EmbeddedLibraryOwner { get; set; }
+
         protected override Assembly? Load(AssemblyName name)
         {
             if (name.Name is not { Length: > 0 } simpleName ||
                 simpleName != Path.GetFileName(simpleName) || simpleName is "." or "..")
                 return null;
+
+            if (terrariaCompatibility && simpleName == "Newtonsoft.Json")
+                return typeof(Newtonsoft.Json.JsonConvert).Assembly;
 
             // Keep framework types shared with the host and resolve game libraries locally.
             if (simpleName is "mscorlib" or "netstandard" or "System" ||
@@ -87,23 +98,27 @@ internal static class GameRuntime
                 }
             }
 
-            return LoadLocalAssembly(simpleName);
+            return LoadGameAssembly(simpleName);
         }
 
         // Desktop titles sometimes load embedded dependencies with Assembly.Load(byte[]).
         // Mono gives those assemblies an isolated context, which still needs the game's libraries.
         public Assembly? ResolveEmbeddedDependency(object? sender, ResolveEventArgs args)
         {
+            var simpleName = new AssemblyName(args.Name).Name;
+            // FNA resolves XNB reader types by assembly name, including on worker threads.
+            if (simpleName == "FNA" || (terrariaCompatibility && simpleName == "ReLogic"))
+                return LoadGameAssembly(simpleName);
+
             if (args.RequestingAssembly is not { Location.Length: 0 } requesting ||
                 GetLoadContext(requesting) == Default)
                 return null;
 
-            var simpleName = new AssemblyName(args.Name).Name;
-            return simpleName is null ? null : LoadLocalAssembly(simpleName);
+            return simpleName is null ? null : LoadGameAssembly(simpleName);
         }
 
         [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The project copies the .NET libraries for external games.")]
-        private Assembly? LoadLocalAssembly(string simpleName)
+        private Assembly? LoadGameAssembly(string simpleName)
         {
             if (simpleName != Path.GetFileName(simpleName) || simpleName is "." or "..")
                 return null;
@@ -112,7 +127,21 @@ internal static class GameRuntime
                 return loaded;
 
             var path = Path.Combine(directory, simpleName + ".dll");
-            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+            if (File.Exists(path))
+                return LoadFromAssemblyPath(path);
+
+            // Terraria's desktop resolver uses Assembly.Load(byte[]), which isolates
+            // dependencies. Load its embedded libraries in the game context instead.
+            if (EmbeddedLibraryOwner is not { } owner)
+                return null;
+
+            var resource = owner.GetManifestResourceNames().FirstOrDefault(name =>
+                name.StartsWith("Terraria.Libraries.", StringComparison.Ordinal) &&
+                name.EndsWith("." + simpleName + ".dll", StringComparison.OrdinalIgnoreCase));
+            if (resource is null)
+                return null;
+            using var embedded = owner.GetManifestResourceStream(resource);
+            return embedded is null ? null : LoadFromStream(embedded);
         }
 
         protected override IntPtr LoadUnmanagedDll(string name)

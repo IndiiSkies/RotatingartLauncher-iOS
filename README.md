@@ -34,11 +34,12 @@ For a signed ARM64 build, select a bundle identifier covered by your provisionin
 ## Compatibility
 
 - An imported FNA test game was verified on the iPhone 16 Pro simulator. It rendered with OpenGL ES 3 and returned to the launcher on exit. The ARM64 device IPA was built and inspected. Physical-device execution remains unverified.
-- The tested Steam edition of Terraria reached initialization and stopped at the desktop `steam_api` dependency. The library recognizes the original launcher’s game filenames for display. Compatibility with Celeste, Stardew Valley, and the mod loaders remains unverified.
+- The macOS Steam build of Terraria 1.4.5.6 (Steam build 22266454) has an experimental offline path. Import the `Contents/Resources` folder with the original `Terraria.exe`, `FNA.dll`, and `Content` together. The launcher verifies the exact executable hash and applies compatibility changes in memory. Steam services and desktop RGB peripheral support are unavailable in this mode.
+- The tested Terraria build passed Steam initialization, started graphics and audio, saved settings and submitted frames on the iPhone 16 Pro simulator. A visible main menu and gameplay remain unverified. Other Terraria builds, Celeste, Stardew Valley and the mod loaders remain unverified.
 - Desktop native libraries, the Android MonoMod patches, GOG downloads, EasyTier networking and the Android touch layout editor remain outside this port. SDL provides the runtime input path.
 - The loader targets pure managed executables using the app’s linked native libraries. Platform-specific services, other native dependencies, or runtime detours can require game-specific changes.
 
-The interpreter and static native linking approach follows the [Microsoft iOS interpreter documentation](https://learn.microsoft.com/en-us/dotnet/maui/macios/interpreter) and the [FNA guide for Apple platforms](https://github.com/FNA-XNA/docs/blob/main/docs/appendix/Appendix-C%3A-FNA-on-Apple-Platforms.md). The build adds an SDL base path override so FNA can locate content in the imported game folder.
+The interpreter and static native linking approach follows the [Microsoft iOS interpreter documentation](https://learn.microsoft.com/en-us/dotnet/maui/macios/interpreter) and the [FNA guide for Apple platforms](https://github.com/FNA-XNA/docs/blob/main/docs/appendix/Appendix-C%3A-FNA-on-Apple-Platforms.md). The build adds an SDL base path override so FNA can locate content in the imported game folder. FNA3D uses SDL3 window properties to bind the iOS OpenGL drawable.
 
 ## License
 
