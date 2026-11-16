@@ -90,6 +90,28 @@ detour was disabled. Continuing after the error loaded the compatible mod and
 opened the main menu. Cold startup took about a minute. Physical-device gameplay
 and world generation remain unverified.
 
+## tModLoader 1.3 Legacy
+
+The legacy port targets Terraria 1.3.5.3 and [tModLoader v0.11.8.11](https://github.com/tModLoader/tModLoader/releases/tag/v0.11.8.11). Extract the official macOS release and prepare it using the supported local Steam Terraria resources.
+
+```sh
+steam="$HOME/Library/Application Support/Steam/steamapps/common"
+legacy="/path/to/legacy/app/Contents/MacOS"
+dotnet run --project scripts/prepare-tmodloader -c Release -- --legacy \
+  "$legacy" "$steam/Terraria/Terraria.app/Contents/Resources" \
+  "$HOME/Downloads/tModLoader-1.3"
+```
+
+Import the prepared folder in the launcher. Use **Files → On My iPhone → tModLoader Preview → tModLoader-1.3** for legacy saves, settings, and mods. Place legacy `.tmod` files in `Mods` or use **Import Mods** in the launcher. Enable them in the game's **Mods** menu.
+
+The two local diagnostic mods are available in `dist/tModLoader-1.3-Mods`. **RAL Smoke Test** logs its load and setup callbacks. **RAL Runtime Hook Test** deliberately requests a runtime detour to exercise the loader's error handling. To rebuild them with Mono's C# compiler and Python 3, run:
+
+```sh
+python3 scripts/legacy-mods/build.py "$legacy/tModLoader.exe" dist/tModLoader-1.3-Mods
+```
+
+On the iPhone 16 Pro simulator, the port reached the main menu over Metal with the smoke test enabled. The hook test was automatically disabled. World generation and physical-device gameplay remain unverified.
+
 ## Compatibility
 
 - An imported FNA test game was verified on the iPhone 16 Pro simulator. It rendered with OpenGL ES 3 and returned to the launcher on exit. The ARM64 device IPA was built and inspected. Physical-device execution remains unverified.

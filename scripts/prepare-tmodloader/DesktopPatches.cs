@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
-internal static class DesktopPatches
+internal static partial class DesktopPatches
 {
     private const string DetourError = "This mod requires runtime detours, which are unavailable in the iOS port.";
 
@@ -374,13 +374,15 @@ internal static class DesktopPatches
         }
     }
 
-    private static void RejectRuntimeDetours(string source, string target)
+    private static void RejectRuntimeDetours(string source, string target, bool legacy = false)
     {
         using var detours = AssemblyDefinition.ReadAssembly(source);
         var module = detours.MainModule;
         var error = module.ImportReference(typeof(PlatformNotSupportedException).GetConstructor([typeof(string)])!);
         var suppressFinalizer = module.ImportReference(typeof(GC).GetMethod(nameof(GC.SuppressFinalize))!);
-        foreach (var name in new[] { "Hook", "ILHook", "NativeHook" })
+        var types = legacy ? new[] { "Hook", "ILHook", "Detour", "NativeDetour" }
+            : new[] { "Hook", "ILHook", "NativeHook" };
+        foreach (var name in types)
         {
             var type = module.GetType("MonoMod.RuntimeDetour." + name);
             // Overloads funnel into the constructor that calls System.Object.

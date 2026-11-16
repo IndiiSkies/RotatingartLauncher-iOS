@@ -170,7 +170,8 @@ internal static class TerrariaCompatibility
         var minHeight = main.GetField("minScreenH", flags)!;
         var currentWidth = main.GetField("screenWidth", flags)!;
         var currentHeight = main.GetField("screenHeight", flags)!;
-        var loaded = main.GetField("_isAsyncLoadComplete", flags)!;
+        var loaded = main.GetField("_isAsyncLoadComplete", flags) ??
+            assembly.GetType("Terraria.Program")?.GetField("LoadedEverything", flags);
         var setUiScale = main.GetProperty("UIScale", flags)!.SetMethod!.CreateDelegate<Action<float>>();
         var getUiScale = main.GetProperty("UIScale", flags)!.GetMethod!.CreateDelegate<Func<float>>();
         var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
@@ -187,7 +188,7 @@ internal static class TerrariaCompatibility
         {
             if (!SdlInput.DrawableSize(out var width, out var height) ||
                 width <= 0 || height <= 0 || applied == (width, height) ||
-                loaded.GetValue(null) is not true)
+                loaded?.GetValue(null) is not true)
                 return;
 
             applied = (width, height);
@@ -204,7 +205,7 @@ internal static class TerrariaCompatibility
                 waveQuality?.SetValue(null, 0);
                 background?.SetValue(null, false);
                 if (frameSkip is not null)
-                    frameSkip.SetValue(null, Enum.ToObject(frameSkip.FieldType, 1));
+                    frameSkip.SetValue(null, frameSkip.FieldType.IsEnum ? Enum.ToObject(frameSkip.FieldType, 1) : 1);
                 if (lightingMode?.SetMethod is not null && lightingEveryFrame is not null && gameZoom is not null)
                 {
                     // Retro lighting at 100% zoom can draw straight to the

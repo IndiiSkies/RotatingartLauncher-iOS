@@ -1,0 +1,176 @@
+using System.Security.Cryptography;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using RotatingArtLauncher;
+
+internal static partial class DesktopPatches
+{
+    public static void PrepareLegacy(string source, string vanilla, string output)
+    {
+        source = Path.GetFullPath(source);
+        vanilla = Path.GetFullPath(vanilla);
+        output = Path.GetFullPath(output);
+        var loader = Path.Combine(source, "tModLoader.exe");
+        using (var stream = File.OpenRead(loader))
+        {
+            if (Convert.ToHexString(SHA256.HashData(stream)) !=
+                "036273C0344FA1953CFC6687B55E46ACB7C02849208A8ECA19969F66C577AEE1")
+                throw new InvalidOperationException("Expected the official macOS tModLoader v0.11.8.11 executable.");
+        }
+        if (!TModLoaderCompatibility.IsSupportedTerraria(Path.Combine(vanilla, "Terraria.exe")))
+            throw new InvalidOperationException("The supported macOS Steam Terraria resources are required.");
+        if (Directory.Exists(output) || File.Exists(output) ||
+            new[] { source, vanilla }.Any(root => Path.GetRelativePath(root, output).Split(Path.DirectorySeparatorChar)[0] != ".."))
+            throw new IOException("Use a new output folder outside both installations.");
+
+        var staging = output + "." + Guid.NewGuid().ToString("N") + ".partial";
+        Directory.CreateDirectory(staging);
+        try
+        {
+            CopyContent(Path.Combine(vanilla, "Content"), Path.Combine(staging, "Content"));
+            CopyContent(Path.Combine(source, "Content"), Path.Combine(staging, "Content"));
+            PatchLegacy(loader, Path.Combine(vanilla, "FNA.dll"), staging);
+            File.WriteAllText(Path.Combine(staging, TModLoaderCompatibility.ProfileFile), TModLoaderCompatibility.LegacyProfile);
+            Directory.Move(staging, output);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+        Console.WriteLine($"Prepared {output}");
+    }
+
+    private static void CopyContent(string source, string target)
+    {
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var destination = Path.Combine(target, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination, overwrite: true);
+        }
+    }
+
+    private static void PatchLegacy(string source, string fna, string output)
+    {
+        using var resolver = new DefaultAssemblyResolver();
+        resolver.AddSearchDirectory(Path.GetDirectoryName(source)!);
+        resolver.AddSearchDirectory(output);
+        using var game = AssemblyDefinition.ReadAssembly(source, new ReaderParameters { AssemblyResolver = resolver });
+        var module = game.MainModule;
+        MethodDefinition Method(string type, string name) =>
+            module.GetType(type).Methods.Single(method => method.Name == name);
+        void Disable(string type, string name) => Rewrite(Method(type, name), Instruction.Create(OpCodes.Ret));
+
+        // Avoid the Mono desktop assembly resolver and use the launcher's game context.
+        Rewrite(module.EntryPoint, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
+            Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
+        Disable("Terraria.ModLoader.ModLoader", "EngineInit");
+        Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
+        Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
+        // The desktop exception lives in WindowsBase. Localization only needs the format-error category.
+        var formatException = module.ImportReference(typeof(FormatException));
+        foreach (var method in module.GetTypes().SelectMany(type => type.Methods).Where(method => method.HasBody))
+        {
+            foreach (var handler in method.Body.ExceptionHandlers.Where(handler =>
+                         handler.CatchType?.FullName == "System.IO.FileFormatException"))
+                handler.CatchType = formatException;
+            foreach (var instruction in method.Body.Instructions)
+            {
+                if (instruction.Operand is MethodReference reference &&
+                    reference.DeclaringType.FullName == "System.IO.FileFormatException")
+                {
+                    var replacement = new MethodReference(reference.Name, reference.ReturnType, formatException)
+                    {
+                        HasThis = reference.HasThis
+                    };
+                    foreach (var parameter in reference.Parameters)
+                        replacement.Parameters.Add(new ParameterDefinition(parameter.ParameterType));
+                    instruction.Operand = replacement;
+                }
+            }
+        }
+        Disable("Terraria.Program", "InitializeConsoleOutput");
+        Disable("Terraria.Main", "CheckBunny");
+        Disable("Terraria.Program", "ForceJITOnMethod");
+        Rewrite(Method("Terraria.Program", "DisplayException"), Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Throw));
+        var framework = Method("Terraria.ModLoader.FrameworkVersion", ".cctor");
+        var runtimeKind = framework.DeclaringType.Fields.Single(field => field.Name == "Framework");
+        var runtimeVersion = framework.DeclaringType.Fields.Single(field => field.Name == "Version");
+        Rewrite(framework, Instruction.Create(OpCodes.Ldc_I4_1), Instruction.Create(OpCodes.Stsfld, runtimeKind),
+            Instruction.Create(OpCodes.Call, module.ImportReference(typeof(Environment).GetProperty(nameof(Environment.Version))!.GetMethod!)),
+            Instruction.Create(OpCodes.Stsfld, runtimeVersion), Instruction.Create(OpCodes.Ret));
+        var loaded = module.GetType("Terraria.Program").Fields.Single(field => field.Name == "LoadedEverything");
+        Rewrite(Method("Terraria.Program", "StartForceLoad"), Instruction.Create(OpCodes.Ldc_I4_1),
+            Instruction.Create(OpCodes.Stsfld, loaded), Instruction.Create(OpCodes.Ret));
+
+        // The preparation tool verifies the local Steam game. iOS runs in offline mode.
+        var social = Method("Terraria.Social.SocialAPI", "Initialize");
+        var list = (MethodReference)social.Body.Instructions[0].Operand;
+        var modules = (FieldReference)social.Body.Instructions[1].Operand;
+        var mode = social.DeclaringType.Fields.Single(field => field.Name == "_mode");
+        Rewrite(social, Instruction.Create(OpCodes.Newobj, list), Instruction.Create(OpCodes.Stsfld, modules),
+            Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Stsfld, mode), Instruction.Create(OpCodes.Ret));
+
+        var content = Method("Terraria.Main", "PostSocialInitialize");
+        content.Body.Instructions[0].Operand = "Content";
+        var initializeManagers = content.Body.Instructions.Single(instruction => instruction.Offset == 0xf5);
+        foreach (var instruction in content.Body.Instructions.Where(i => i.Offset >= 0x06 && i.Offset < 0xf5))
+            Nop(instruction);
+        var jump = content.Body.Instructions[2];
+        jump.OpCode = OpCodes.Br;
+        jump.Operand = initializeManagers;
+
+        // Keep per-mod estimates, but omit the desktop process-memory probe and its UI.
+        var memoryTracking = Method("Terraria.ModLoader.Core.MemoryTracking", "Finish");
+        var memoryProbe = memoryTracking.Body.Instructions.Single(instruction => instruction.Offset == 0x98);
+        memoryProbe.OpCode = OpCodes.Ret;
+        memoryProbe.Operand = null;
+        Disable("Terraria.ModLoader.UI.UIMemoryBar", "RecalculateMemory");
+        Disable("Terraria.ModLoader.UI.UIMemoryBar", "DrawSelf");
+
+        var captureTick = module.GetType("Terraria.Main").Methods.Where(method => method.HasBody)
+            .SelectMany(method => method.Body.Instructions)
+            .Single(instruction => instruction.Operand is MethodReference called &&
+                called.FullName.Contains("CaptureManager::DrawTick", StringComparison.Ordinal));
+        Nop(captureTick.Previous);
+        Nop(captureTick);
+
+        foreach (var resource in module.Resources.OfType<EmbeddedResource>())
+        {
+            if (!resource.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                resource.Name != Path.GetFileName(resource.Name) ||
+                resource.Name == "System.ValueTuple.dll")
+                continue;
+            using var stream = resource.GetResourceStream();
+            using var file = File.Create(Path.Combine(output, resource.Name));
+            stream.CopyTo(file);
+        }
+        var jsonPath = Path.Combine(output, "Newtonsoft.Json.dll");
+        using (var json = AssemblyDefinition.ReadAssembly(jsonPath, new ReaderParameters { InMemory = true }))
+        {
+            var reflector = json.MainModule.GetType("Newtonsoft.Json.Serialization.JsonTypeReflector");
+            var canEmit = reflector.Methods.Single(method => method.Name == "get_DynamicCodeGeneration");
+            var delegateFactory = reflector.Methods.Single(method => method.Name == "get_ReflectionDelegateFactory");
+            var lateBound = json.MainModule.GetType("Newtonsoft.Json.Utilities.LateBoundReflectionDelegateFactory")
+                .Methods.Single(method => method.Name == "get_Instance");
+            Rewrite(canEmit, Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Ret));
+            Rewrite(delegateFactory, Instruction.Create(OpCodes.Call, lateBound), Instruction.Create(OpCodes.Ret));
+            Write(json, jsonPath);
+        }
+        var loggerPath = Path.Combine(output, "log4net.dll");
+        using (var logger = AssemblyDefinition.ReadAssembly(loggerPath, new ReaderParameters { InMemory = true }))
+        {
+            var readSettings = logger.MainModule.GetType("log4net.Util.SystemInfo").Methods.Single(method => method.Name == "GetAppSetting");
+            Rewrite(readSettings, Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ret));
+            Write(logger, loggerPath);
+        }
+        var detourPath = Path.Combine(output, "MonoMod.RuntimeDetour.dll");
+        var detourStage = detourPath + ".patched";
+        RejectRuntimeDetours(detourPath, detourStage, legacy: true);
+        File.Move(detourStage, detourPath, overwrite: true);
+        using var reLogic = AssemblyDefinition.ReadAssembly(Path.Combine(output, "ReLogic.dll"));
+        PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"));
+        Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
+    }
+}

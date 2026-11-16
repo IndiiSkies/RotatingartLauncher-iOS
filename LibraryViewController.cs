@@ -90,18 +90,19 @@ internal sealed class LibraryViewController : UITableViewController
 
         var game = games[indexPath.Row];
         var prepared = TModLoaderCompatibility.IsPrepared(game.AssemblyPath);
-        var dataLocation = $"Files → On My iPhone → {NSBundle.MainBundle.ObjectForInfoDictionary("CFBundleDisplayName")} → tModLoader";
+        var dataFolder = Path.GetFileName(TModLoaderCompatibility.SaveDirectory(game.AssemblyPath));
+        var dataLocation = $"Files → On My iPhone → {NSBundle.MainBundle.ObjectForInfoDictionary("CFBundleDisplayName")} → {dataFolder}";
         var sheet = UIAlertController.Create(game.Title, prepared ? dataLocation : Path.GetFileName(game.AssemblyPath),
             UIAlertControllerStyle.Alert);
         sheet.AddAction(UIAlertAction.Create("Cancel", UIAlertActionStyle.Cancel, null));
         if (prepared)
-            sheet.AddAction(UIAlertAction.Create("Import Mods", UIAlertActionStyle.Default, _ => PickMods()));
+            sheet.AddAction(UIAlertAction.Create("Import Mods", UIAlertActionStyle.Default, _ => PickMods(game)));
         sheet.AddAction(UIAlertAction.Create("Controls", UIAlertActionStyle.Default, _ =>
         {
             try
             {
                 NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game), game.UsesTerrariaDisplaySettings,
-                    Path.GetFileName(game.AssemblyPath).Equals("tModLoader.dll", StringComparison.OrdinalIgnoreCase)), true);
+                    TModLoaderCompatibility.IsLauncherGame(game.AssemblyPath)), true);
             }
             catch (IOException error)
             {
@@ -179,7 +180,7 @@ internal sealed class LibraryViewController : UITableViewController
         PresentViewController(picker, true, null);
     }
 
-    private void PickMods()
+    private void PickMods(GameEntry game)
     {
         var modType = UTType.CreateFromIdentifier("org.tmodloader.tmod") ?? UTTypes.Data;
         picker = new UIDocumentPickerViewController([modType], asCopy: false) { AllowsMultipleSelection = true };
@@ -201,7 +202,7 @@ internal sealed class LibraryViewController : UITableViewController
                     {
                         try
                         {
-                            GameLibrary.ImportMod(url);
+                            GameLibrary.ImportMod(url, game.AssemblyPath);
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                         {
@@ -216,7 +217,9 @@ internal sealed class LibraryViewController : UITableViewController
                 SetBusy(false);
             }
             var imported = urls.Length - failures.Length;
-            var message = imported > 0 ? "Enable imported mods in tModLoader’s Workshop → Manage Mods." : "";
+            var message = imported == 0 ? "" : TModLoaderCompatibility.IsLegacy(game.AssemblyPath)
+                ? "Enable imported mods in the legacy game’s Mods menu."
+                : "Enable imported mods in tModLoader’s Workshop → Manage Mods.";
             ShowMessage($"Imported {imported} of {urls.Length} mods", string.Join("\n",
                 new[] { message }.Concat(failures).Where(line => line.Length > 0)));
         };

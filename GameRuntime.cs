@@ -111,7 +111,7 @@ internal static class GameRuntime
             {
                 0 => null,
                 1 when tModLoader && parameters[0].ParameterType == typeof(string[]) =>
-                    [new[] { "-tmlsavedirectory", TModLoaderCompatibility.SaveDirectory }],
+                    [new[] { "-tmlsavedirectory", TModLoaderCompatibility.SaveDirectory(game.AssemblyPath) }],
                 1 when parameters[0].ParameterType == typeof(string[]) => [Array.Empty<string>()],
                 _ => throw new NotSupportedException("The assembly has an unsupported entry point signature.")
             };

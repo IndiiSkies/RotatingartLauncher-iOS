@@ -8,7 +8,7 @@ namespace RotatingArtLauncher;
 internal sealed record GameEntry(string Title, string AssemblyPath)
 {
     public bool UsesTerrariaDisplaySettings =>
-        Path.GetFileName(AssemblyPath) is "Terraria.exe" or "tModLoader.dll";
+        Path.GetFileName(AssemblyPath) == "Terraria.exe" || TModLoaderCompatibility.IsLauncherGame(AssemblyPath);
 }
 
 internal static class GameLibrary
@@ -18,7 +18,7 @@ internal static class GameLibrary
 
     private static readonly Dictionary<string, string> Catalog = ReadCatalog();
     private static readonly string BundledRoot = Path.Combine(NSBundle.MainBundle.BundlePath, "BundledGames");
-    private static readonly string[] BundledGameFolders = ["Terraria", "tModLoader"];
+    private static readonly string[] BundledGameFolders = ["Terraria", "tModLoader", "tModLoader-1.3"];
 
     public static bool HasBundledGamesToInstall() => BundledGameFolders.Any(name =>
         Directory.Exists(Path.Combine(BundledRoot, name)) && !NSUserDefaults.StandardUserDefaults.BoolForKey(BundledInstallKey(name)));
@@ -72,8 +72,8 @@ internal static class GameLibrary
             .OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(game => game.AssemblyPath, StringComparer.Ordinal)
             .ToArray();
-        if (games.Any(game => TModLoaderCompatibility.IsPrepared(game.AssemblyPath)))
-            TModLoaderCompatibility.EnsureDataFolders();
+        foreach (var game in games.Where(game => TModLoaderCompatibility.IsPrepared(game.AssemblyPath)))
+            TModLoaderCompatibility.EnsureDataFolders(game.AssemblyPath);
         return games;
     }
 
@@ -142,7 +142,7 @@ internal static class GameLibrary
         Directory.Move(staging, destination);
     }
 
-    public static void ImportMod(NSUrl url)
+    public static void ImportMod(NSUrl url, string assembly)
     {
         var name = url.LastPathComponent ?? "";
         if (name != Path.GetFileName(name) || !Path.GetExtension(name).Equals(".tmod", StringComparison.OrdinalIgnoreCase))
@@ -150,11 +150,11 @@ internal static class GameLibrary
         if (!url.StartAccessingSecurityScopedResource())
             throw new IOException("Files did not grant access to that mod.");
 
-        var mods = TModLoaderCompatibility.ModsDirectory;
+        var mods = Path.Combine(TModLoaderCompatibility.SaveDirectory(assembly), "Mods");
         var temporary = Path.Combine(mods, $".import-{Guid.NewGuid():N}");
         try
         {
-            TModLoaderCompatibility.EnsureDataFolders();
+            TModLoaderCompatibility.EnsureDataFolders(assembly);
             var destination = Path.Combine(mods, name);
             if (File.Exists(destination))
                 throw new IOException("A mod with that filename already exists. Replace it in Files to update it.");

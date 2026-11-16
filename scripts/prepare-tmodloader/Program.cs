@@ -1,9 +1,16 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy", var legacySource, var terrariaResources, var legacyOutput])
+{
+    DesktopPatches.PrepareLegacy(legacySource, terrariaResources, legacyOutput);
+    return 0;
+}
+
 if (args.Length != 3)
 {
     Console.Error.WriteLine("Usage: PrepareTModLoader <Steam tModLoader folder> <Terraria Contents/Resources> <new output folder>");
+    Console.Error.WriteLine("       PrepareTModLoader --legacy <v0.11.8.11 Contents/MacOS> <Terraria Contents/Resources> <new output folder>");
     return 2;
 }
 
