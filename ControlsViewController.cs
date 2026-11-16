@@ -114,14 +114,14 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
         PresentViewController(alert, true, null);
     }
 
-    private static (string Id, string Label, string Default) Describe(NSIndexPath path)
+    private (string Id, string Label, string Default) Describe(NSIndexPath path)
     {
         if (path.Section == 0)
         {
             var id = ModeIds[path.Row];
             return (id, ModeLabels[path.Row], id switch
             {
-                "Pointer" => "Tap and drag",
+                "Pointer" => terraria ? "Aim only" : "Tap and drag",
                 "Stick" => "In-game binding",
                 "RenderScale" or "Renderer" => "Automatic",
                 _ => "On"

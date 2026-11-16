@@ -14,7 +14,7 @@ A folder import creates a sandbox copy. Use the Files app to manage imported fol
 
 Select a game in the library and tap **Controls** before playing. The launcher saves the profile with that game folder. Touch bindings and controller shortcuts accept SDL key names such as `Space`, `Left`, and `Right Shift`, or `Mouse Left`, `Mouse Middle`, and `Mouse Right`.
 
-- Hold the directional pad to move, including diagonals. Hold **Use** or **Interact** while aiming with another finger. The other buttons provide jump, inventory, quick heal, and map by default.
+- In Terraria and tModLoader, drag the left stick to move and the right stick to aim. Both sticks return to center on release. Tap **Aim + use** to toggle whether the right stick also uses the selected item. **Use**, **Interact**, **Jump**, **Inventory**, **Heal**, and **Map** can be rebound. The hotbar, menus, and inventory use direct touch. Tap **Inventory** again to close it.
 - **Tap and drag** aims at the touch position and holds the left mouse button. **Aim only** lets you aim without clicking. **Trackpad** moves the pointer relative to your finger.
 - A physical keyboard, mouse, and supported controller use SDL input. Controller shortcuts can also emit keys or mouse buttons, and the right analog stick can optionally aim the mouse. Turn **On-screen controls** off to hide the overlay.
 
@@ -59,7 +59,8 @@ For a signed ARM64 build, select a bundle identifier covered by your provisionin
 
 The iOS interpreter build supports a local port of Steam tModLoader **2026.03.3.0**.
 The preparation tool requires the original macOS Steam Terraria **1.4.5.6** resources
-and writes a new folder. Use the interpreter build for this preview.
+and writes a new folder. Use the interpreter build for this preview. Regenerate an
+older prepared folder for the gameplay rendering fix in the controls build.
 
 ```bash
 steam="$HOME/Library/Application Support/Steam/steamapps/common"

@@ -125,6 +125,7 @@ internal static class DesktopPatches
         var desktopMemoryProbe = finishMemoryTracking.Body.Instructions.Single(i => i.Offset == 0x1e6);
         desktopMemoryProbe.OpCode = OpCodes.Ret;
 
+        RestoreTileBufferUpload(mod, fnaPath);
         Write(assembly, Path.Combine(output, "tModLoader.dll"));
 
         using var reLogicAssembly = AssemblyDefinition.ReadAssembly(reLogic, new ReaderParameters { AssemblyResolver = resolver });
@@ -140,6 +141,51 @@ internal static class DesktopPatches
             .Single(m => m.Name == "GetAppSetting");
         Rewrite(readDesktopSettings, Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ret));
         Write(logger, Path.Combine(output, "log4net.dll"));
+    }
+
+    private static void RestoreTileBufferUpload(ModuleDefinition module, string fnaPath)
+    {
+        // The tModLoader FNA fork exposes the upload options on VertexBuffer.
+        // Stock FNA exposes that overload on DynamicVertexBuffer only.
+        using var fna = AssemblyDefinition.ReadAssembly(fnaPath);
+        var dynamicBuffer = fna.MainModule.GetType("Microsoft.Xna.Framework.Graphics.DynamicVertexBuffer");
+        var dynamicUpload = dynamicBuffer.Methods.Single(m => m.Name == "SetData" && m.Parameters.Count == 4);
+        var standardUpload = dynamicBuffer.BaseType.Resolve().Methods.Single(m =>
+            m.Name == "SetData" && m.Parameters.Count == 3);
+        var tileBatch = module.GetType("Terraria.Graphics.TileBatch");
+        var calls = tileBatch.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+            .Where(i => i.Operand is GenericInstanceMethod m && m.Name == "SetData" &&
+                m.DeclaringType.Name == "VertexBuffer" && m.Parameters.Count == 4).ToArray();
+        var signature = (GenericInstanceMethod)calls.First().Operand;
+        var vertex = module.ImportReference(signature.GenericArguments.Single());
+        var upload = new MethodDefinition("UploadTileVertices", MethodAttributes.Static | MethodAttributes.Private,
+            module.TypeSystem.Void);
+        upload.Parameters.Add(new ParameterDefinition(module.ImportReference(signature.DeclaringType)));
+        upload.Parameters.Add(new ParameterDefinition(new ArrayType(vertex)));
+        foreach (var parameter in signature.Parameters.Skip(1))
+            upload.Parameters.Add(new ParameterDefinition(module.ImportReference(parameter.ParameterType)));
+        tileBatch.Methods.Add(upload);
+
+        var dynamicType = module.ImportReference(dynamicBuffer);
+        var uploadDynamic = new GenericInstanceMethod(module.ImportReference(dynamicUpload));
+        var uploadStandard = new GenericInstanceMethod(module.ImportReference(standardUpload));
+        uploadDynamic.GenericArguments.Add(vertex);
+        uploadStandard.GenericArguments.Add(vertex);
+        var fallback = Instruction.Create(OpCodes.Pop);
+        Rewrite(upload,
+            Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Isinst, dynamicType),
+            Instruction.Create(OpCodes.Dup), Instruction.Create(OpCodes.Brfalse_S, fallback),
+            Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Ldarg_2),
+            Instruction.Create(OpCodes.Ldarg_3), Instruction.Create(OpCodes.Ldarg_S, upload.Parameters[4]),
+            Instruction.Create(OpCodes.Callvirt, uploadDynamic), Instruction.Create(OpCodes.Ret),
+            fallback, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldarg_1),
+            Instruction.Create(OpCodes.Ldarg_2), Instruction.Create(OpCodes.Ldarg_3),
+            Instruction.Create(OpCodes.Callvirt, uploadStandard), Instruction.Create(OpCodes.Ret));
+        foreach (var call in calls)
+        {
+            call.OpCode = OpCodes.Call;
+            call.Operand = upload;
+        }
     }
 
     private static void RejectRuntimeDetours(string source, string target)

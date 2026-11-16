@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 
 namespace RotatingArtLauncher;
 
+internal enum TouchScene { Menu, Inventory, Gameplay }
+
 internal static class TerrariaCompatibility
 {
     // Terraria 1.4.5.6 for macOS, Steam build 22266454.
@@ -39,6 +41,52 @@ internal static class TerrariaCompatibility
         // requests full collections that pause iOS Mono's world-generation worker.
         image[0x3FC3AC] = 0x17; // ldc.i4.1 (skip the opportunistic generation-2 collections)
         return image;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected fields belong to the imported game.")]
+    public static Func<TouchScene> TrackTouchScene(Assembly assembly)
+    {
+        var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var gameMenu = main.GetField("gameMenu", flags)!;
+        var inventory = main.GetField("playerInventory", flags)!;
+        return () => gameMenu.GetValue(null) is true ? TouchScene.Menu :
+            inventory.GetValue(null) is true ? TouchScene.Inventory : TouchScene.Gameplay;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected members belong to the imported game.")]
+    public static Func<(double X, double Y)> TrackAimOrigin(Assembly assembly)
+    {
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
+        var player = main.GetProperty("LocalPlayer", flags);
+        var center = player?.PropertyType.GetProperty("MountedCenter");
+        var screen = main.GetField("screenPosition", flags);
+        var view = main.GetField("GameViewMatrix", flags);
+        var zoom = view?.FieldType.GetProperty("Zoom");
+        var width = main.GetField("screenWidth", flags);
+        var height = main.GetField("screenHeight", flags);
+        var x = screen?.FieldType.GetField("X");
+        var y = screen?.FieldType.GetField("Y");
+        if (player is null || center is null || screen is null || view is null || zoom is null ||
+            width is null || height is null || x is null || y is null)
+            return () => (0.5, 0.5);
+
+        return () =>
+        {
+            if (player.GetValue(null) is not { } localPlayer || center.GetValue(localPlayer) is not { } position ||
+                screen.GetValue(null) is not { } camera || view.GetValue(null) is not { } gameView ||
+                zoom.GetValue(gameView) is not { } magnification ||
+                width.GetValue(null) is not int w || height.GetValue(null) is not int h || w <= 0 || h <= 0)
+                return (0.5, 0.5);
+
+            var screenX = ((float)x.GetValue(position)! - (float)x.GetValue(camera)!) / w;
+            var screenY = ((float)y.GetValue(position)! - (float)y.GetValue(camera)!) / h;
+            return (0.5 + (screenX - 0.5) * (float)x.GetValue(magnification)!,
+                0.5 + (screenY - 0.5) * (float)y.GetValue(magnification)!);
+        };
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]

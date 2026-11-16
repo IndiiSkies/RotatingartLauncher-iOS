@@ -83,7 +83,11 @@ internal static class GameRuntime
                 context.EmbeddedLibraryOwner = assembly;
             }
             if (terrariaImage is not null || tModLoader)
+            {
                 controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly);
+                controls.ReadTouchScene = TerrariaCompatibility.TrackTouchScene(assembly);
+                controls.ReadAimOrigin = TerrariaCompatibility.TrackAimOrigin(assembly);
+            }
             if (tModLoader)
                 Console.WriteLine("RAL: tModLoader startup mode interpreter");
 
