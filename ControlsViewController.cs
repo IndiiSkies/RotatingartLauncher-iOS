@@ -3,10 +3,10 @@ using UIKit;
 
 namespace RotatingArtLauncher;
 
-internal sealed class ControlsViewController(InputProfile profile, bool terraria) : UITableViewController(UITableViewStyle.InsetGrouped)
+internal sealed class ControlsViewController(InputProfile profile, bool terraria, bool tModLoader) : UITableViewController(UITableViewStyle.InsetGrouped)
 {
-    private static readonly string[] ModeLabels = ["On-screen controls", "Touch pointer", "Controller right stick", "Render scale", "Graphics backend"];
-    private static readonly string[] ModeIds = ["Touch", "Pointer", "Stick", "RenderScale", "Renderer"];
+    private static readonly string[] ModeLabels = ["On-screen controls", "Touch pointer", "Controller right stick", "Render scale", "Graphics backend", "tModLoader performance mode"];
+    private static readonly string[] ModeIds = ["Touch", "Pointer", "Stick", "RenderScale", "Renderer", "Performance"];
 
     public override void ViewDidLoad()
     {
@@ -18,7 +18,7 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
 
     public override nint RowsInSection(UITableView tableView, nint section) => section switch
     {
-        0 => terraria ? ModeIds.Length : 3,
+        0 => tModLoader ? ModeIds.Length : terraria ? ModeIds.Length - 1 : 3,
         1 => InputProfile.TouchBindings.Length,
         _ => InputProfile.ControllerButtons.Length
     };

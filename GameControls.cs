@@ -13,12 +13,14 @@ internal sealed class GameControls : IDisposable
     private readonly InputProfile profile;
     private readonly Dictionary<string, int> bindings = new(StringComparer.Ordinal);
     private readonly Dictionary<int, uint> sent = [];
+    private readonly HashSet<int> immediateRelease = [];
+    private readonly HashSet<int> heldImmediately = [];
     private readonly HashSet<int> wanted = [];
     private readonly List<int> released = [];
     private readonly int[] controllerBindings;
     private readonly bool controllerAim;
     private TouchSurface? surface;
-    private IntPtr windowHandle;
+    private UIView? gameView;
 
     public Action? UpdateDisplay { get; set; }
     public Func<TouchScene>? ReadTouchScene { get; set; }
@@ -46,27 +48,67 @@ internal sealed class GameControls : IDisposable
         if (handle == IntPtr.Zero)
             return;
 
-        UpdateDisplay?.Invoke();
+        var window = Runtime.GetNSObject<UIWindow>(handle);
+        var view = window?.RootViewController?.View;
+        if (window is null || view is null)
+            return;
 
-        if (handle != windowHandle)
+        if (view != gameView)
         {
             Release();
-            surface?.RemoveFromSuperview();
-            surface?.Dispose();
-            surface = null;
-            windowHandle = handle;
-            if (profile.Get("Touch", "On") != "Off" &&
-                Runtime.GetNSObject<UIWindow>(handle) is { RootViewController.View: { } view })
+            RemoveSurface();
+            gameView = view;
+            if (ReadTouchScene is not null)
             {
-                surface = new TouchSurface(view.Bounds, bindings,
+                window.BackgroundColor = UIColor.Black;
+                window.Opaque = true;
+            }
+            if (profile.Get("Touch", "On") != "Off")
+            {
+                var touchFrame = ReadTouchScene is null ? view.Bounds : window.Bounds;
+                surface = new TouchSurface(touchFrame, view, bindings,
                     profile.Get("Pointer", ReadTouchScene is null ? "Tap and drag" : "Aim only"),
                     ReadTouchScene is not null, ReadAimOrigin, Sync);
-                view.AddSubview(surface);
+                if (ReadTouchScene is null)
+                    view.AddSubview(surface);
+                else
+                    window.AddSubview(surface);
             }
         }
 
+        if (ReadTouchScene is not null)
+            FitGameView(window, view);
+        UpdateDisplay?.Invoke();
+
         surface?.SetScene(ReadTouchScene?.Invoke() ?? TouchScene.Gameplay);
         Sync();
+    }
+
+    private static void FitGameView(UIWindow window, UIView view)
+    {
+        var safe = window.SafeAreaInsets;
+        var bounds = window.Bounds;
+        var visible = new CGRect(safe.Left + 4, safe.Top + 4,
+            bounds.Width - safe.Left - safe.Right - 8, bounds.Height - safe.Top - safe.Bottom - 8);
+        if (visible.Width <= 0 || visible.Height <= 0 || view.Bounds.Width <= 0 || view.Bounds.Height <= 0)
+            return;
+        var scale = (nfloat)Math.Min((double)(visible.Width / view.Bounds.Width),
+            (double)(visible.Height / view.Bounds.Height));
+        var transform = CGAffineTransform.MakeScale(scale, scale);
+        var center = new CGPoint(visible.GetMidX(), visible.GetMidY());
+        if (view.Transform != transform)
+            view.Transform = transform;
+        if (view.Center != center)
+            view.Center = center;
+    }
+
+    private void RemoveSurface()
+    {
+        if (gameView is not null && ReadTouchScene is not null)
+            gameView.Transform = CGAffineTransform.MakeIdentity();
+        surface?.RemoveFromSuperview();
+        surface?.Dispose();
+        surface = null;
     }
 
     private void Sync()
@@ -75,7 +117,8 @@ internal sealed class GameControls : IDisposable
             return;
 
         wanted.Clear();
-        surface?.CollectBindings(wanted);
+        heldImmediately.Clear();
+        surface?.CollectBindings(wanted, heldImmediately);
         if (controllerAim || controllerBindings.Any(binding => binding != 0))
         {
             foreach (var controller in GCController.Controllers)
@@ -108,7 +151,7 @@ internal sealed class GameControls : IDisposable
         var frame = SdlInput.FrameSerial();
         released.Clear();
         foreach (var (binding, pressedFrame) in sent)
-            if (!wanted.Contains(binding) && frame != pressedFrame)
+            if (!wanted.Contains(binding) && (frame != pressedFrame || immediateRelease.Contains(binding)))
                 released.Add(binding);
 
         foreach (var binding in released)
@@ -120,6 +163,9 @@ internal sealed class GameControls : IDisposable
         foreach (var binding in wanted)
             if (sent.TryAdd(binding, frame))
                 SdlInput.Send(binding, true);
+
+        immediateRelease.Clear();
+        immediateRelease.UnionWith(heldImmediately);
     }
 
     private void Release()
@@ -128,6 +174,7 @@ internal sealed class GameControls : IDisposable
         foreach (var binding in sent.Keys)
             SdlInput.Send(binding, false);
         sent.Clear();
+        immediateRelease.Clear();
     }
 
     public void Dispose()
@@ -137,8 +184,7 @@ internal sealed class GameControls : IDisposable
         NSNotificationCenter.DefaultCenter.RemoveObserver(backgroundObserver);
         backgroundObserver.Dispose();
         Release();
-        surface?.RemoveFromSuperview();
-        surface?.Dispose();
+        RemoveSurface();
     }
 
     private sealed class TouchSurface : UIView
@@ -151,6 +197,7 @@ internal sealed class GameControls : IDisposable
         private static readonly string[] ActionIds = ["Use", "Interact", "Jump", "Inventory", "Heal", "Map"];
 
         private readonly IReadOnlyDictionary<string, int> bindings;
+        private readonly UIView renderView;
         private readonly string pointerMode;
         private readonly bool twinStick;
         private readonly Action changed;
@@ -166,10 +213,11 @@ internal sealed class GameControls : IDisposable
 
         private readonly record struct Contact(string Target, CGPoint Position);
 
-        public TouchSurface(CGRect frame, IReadOnlyDictionary<string, int> bindings, string pointerMode,
+        public TouchSurface(CGRect frame, UIView renderView, IReadOnlyDictionary<string, int> bindings, string pointerMode,
             bool twinStick, Func<(double X, double Y)>? readAimOrigin, Action changed) : base(frame)
         {
             this.bindings = bindings;
+            this.renderView = renderView;
             this.pointerMode = pointerMode;
             this.twinStick = twinStick;
             this.readAimOrigin = readAimOrigin;
@@ -213,11 +261,11 @@ internal sealed class GameControls : IDisposable
         {
             base.LayoutSubviews();
             var inset = SafeAreaInsets;
-            var size = (nfloat)Math.Clamp((double)Bounds.Height * (twinStick ? 0.11 : 0.17), 36, 60);
-            var stickSize = (nfloat)Math.Clamp((double)Bounds.Height * 0.29, 76, 130);
-            var bottom = Bounds.Height - inset.Bottom - 12;
-            var left = inset.Left + 12;
-            var right = Bounds.Width - inset.Right - 12;
+            var size = (nfloat)Math.Clamp((double)Bounds.Height * 0.15, 52, 68);
+            var stickSize = (nfloat)Math.Clamp((double)Bounds.Height * 0.33, 96, 144);
+            var bottom = Bounds.Height - inset.Bottom - 20;
+            var left = inset.Left + 20;
+            var right = Bounds.Width - inset.Right - 20;
             movement.Frame = new CGRect(left, bottom - stickSize, stickSize, stickSize);
             aim.Frame = new CGRect(right - stickSize, bottom - stickSize, stickSize, stickSize);
 
@@ -232,8 +280,8 @@ internal sealed class GameControls : IDisposable
                 buttons[index].Layer.CornerRadius = size / 2;
             }
 
-            aimMode.Frame = new CGRect(left, bottom - stickSize - 38, 80, 30);
-            aimMode.Layer.CornerRadius = 15;
+            aimMode.Frame = new CGRect(left, bottom - stickSize - 56, 104, 46);
+            aimMode.Layer.CornerRadius = 23;
             UpdateSticks();
         }
 
@@ -270,7 +318,7 @@ internal sealed class GameControls : IDisposable
             {
                 var point = touch.LocationInView(this);
                 var target = TargetAt(point);
-                if (contacts.Values.Any(contact => contact.Target == target))
+                if (target is null || contacts.Values.Any(contact => contact.Target == target))
                     continue;
                 contacts[touch.Handle] = new Contact(target, point);
 
@@ -282,7 +330,7 @@ internal sealed class GameControls : IDisposable
             changed();
         }
 
-        private string TargetAt(CGPoint point)
+        private string? TargetAt(CGPoint point)
         {
             if (!movement.Hidden && movement.Contains(point))
                 return MoveStick;
@@ -293,8 +341,12 @@ internal sealed class GameControls : IDisposable
             for (var index = 0; index < buttons.Length; index++)
                 if (!buttons[index].Hidden && buttons[index].Frame.Contains(point))
                     return ActionIds[index];
+            var location = renderView.ConvertPointFromView(point, this);
+            var bounds = renderView.Bounds;
+            if (!bounds.Contains(location))
+                return null;
             // Keep the hotbar and top-row HUD tappable in Aim only mode.
-            return twinStick && Gameplay && point.Y < SafeAreaInsets.Top + Bounds.Height * 0.12
+            return twinStick && Gameplay && location.Y - bounds.Y < bounds.Height * 0.14
                 ? HudPointer : Pointer;
         }
 
@@ -307,13 +359,18 @@ internal sealed class GameControls : IDisposable
                 var point = touch.LocationInView(this);
                 if (contact.Target is Pointer or HudPointer)
                 {
-                    if (!HasAim() && contact.Target == Pointer && Gameplay && pointerMode == "Trackpad" && Bounds.Width > 0 && Bounds.Height > 0)
+                    if (!HasAim())
                     {
-                        SdlInput.MovePointer((float)((point.X - contact.Position.X) / Bounds.Width),
-                            (float)((point.Y - contact.Position.Y) / Bounds.Height), true);
+                        var viewport = renderView.Frame.Size;
+                        if (contact.Target == Pointer && Gameplay && pointerMode == "Trackpad" &&
+                            viewport.Width > 0 && viewport.Height > 0)
+                        {
+                            SdlInput.MovePointer((float)((point.X - contact.Position.X) / viewport.Width),
+                                (float)((point.Y - contact.Position.Y) / viewport.Height), true);
+                        }
+                        else
+                            MovePointer(point);
                     }
-                    else if (!HasAim())
-                        MovePointer(point);
                 }
                 contacts[touch.Handle] = contact with { Position = point };
             }
@@ -365,22 +422,29 @@ internal sealed class GameControls : IDisposable
 
         private void MovePointer(CGPoint point)
         {
-            if (Bounds.Width > 0 && Bounds.Height > 0)
-                SdlInput.MovePointer((float)(point.X / Bounds.Width), (float)(point.Y / Bounds.Height), false);
+            var location = renderView.ConvertPointFromView(point, this);
+            var bounds = renderView.Bounds;
+            if (bounds.Width > 0 && bounds.Height > 0)
+                SdlInput.MovePointer((float)((location.X - bounds.X) / bounds.Width),
+                    (float)((location.Y - bounds.Y) / bounds.Height), false);
         }
 
-        public void CollectBindings(HashSet<int> result)
+        public void CollectBindings(HashSet<int> result, HashSet<int> held)
         {
             var aimVector = Direction(AimStick, aim);
             var aiming = ActiveDirection(aimVector);
             if (aiming)
             {
                 var origin = readAimOrigin?.Invoke() ?? (X: 0.5, Y: 0.5);
-                var distance = Math.Min((double)Bounds.Width, (double)Bounds.Height) * 0.44;
-                MovePointer(new CGPoint(origin.X * Bounds.Width + aimVector.X * distance,
-                    origin.Y * Bounds.Height + aimVector.Y * distance));
+                var bounds = renderView.Bounds;
+                if (bounds.Width > 0 && bounds.Height > 0)
+                {
+                    var distance = Math.Min((double)bounds.Width, (double)bounds.Height) * 0.44;
+                    SdlInput.MovePointer((float)(origin.X + aimVector.X * distance / bounds.Width),
+                        (float)(origin.Y + aimVector.Y * distance / bounds.Height), false);
+                }
                 if (aimAndUse)
-                    result.Add(bindings["Use"]);
+                    held.Add(bindings["Use"]);
             }
 
             foreach (var contact in contacts.Values)
@@ -390,9 +454,9 @@ internal sealed class GameControls : IDisposable
                     case MoveStick:
                         var movementVector = movement.Direction(contact.Position);
                         if (Math.Abs((double)movementVector.X) >= 0.25)
-                            result.Add(bindings[movementVector.X < 0 ? "Left" : "Right"]);
+                            held.Add(bindings[movementVector.X < 0 ? "Left" : "Right"]);
                         if (Math.Abs((double)movementVector.Y) >= 0.36)
-                            result.Add(bindings[movementVector.Y < 0 ? "Up" : "Down"]);
+                            held.Add(bindings[movementVector.Y < 0 ? "Up" : "Down"]);
                         break;
                     case HudPointer:
                         if (!aiming)
@@ -410,6 +474,7 @@ internal sealed class GameControls : IDisposable
                         break;
                 }
             }
+            result.UnionWith(held);
             result.Remove(0);
         }
 

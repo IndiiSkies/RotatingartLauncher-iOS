@@ -91,7 +91,7 @@ internal static class TerrariaCompatibility
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected type belongs to the imported executable.")]
-    public static Action TrackDrawable(Assembly assembly)
+    public static Action TrackDrawable(Assembly assembly, bool preferPerformance)
     {
         var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
         const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -104,7 +104,13 @@ internal static class TerrariaCompatibility
         var currentWidth = main.GetField("screenWidth", flags)!;
         var currentHeight = main.GetField("screenHeight", flags)!;
         var loaded = main.GetField("_isAsyncLoadComplete", flags)!;
+        var setUiScale = main.GetProperty("UIScale", flags)!.SetMethod!.CreateDelegate<Action<float>>();
+        var getUiScale = main.GetProperty("UIScale", flags)!.GetMethod!.CreateDelegate<Func<float>>();
+        var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
+        var background = preferPerformance ? main.GetField("BackgroundEnabled", flags) : null;
+        var frameSkip = preferPerformance ? main.GetField("FrameSkipMode", flags) : null;
         (int Width, int Height) applied = default;
+        var appliedPerformance = false;
         return () =>
         {
             if (!SdlInput.DrawableSize(out var width, out var height) ||
@@ -118,6 +124,17 @@ internal static class TerrariaCompatibility
             minWidth.SetValue(null, Math.Min(width, (int)minWidth.GetValue(null)!));
             minHeight.SetValue(null, Math.Min(height, (int)minHeight.GetValue(null)!));
             setDisplayMode(width, height, false);
+            // Keep the game's menus and slots legible after changing the drawable.
+            setUiScale(Math.Max(getUiScale(), Math.Clamp(height / 580f, 1f, 2f)));
+            if (preferPerformance && !appliedPerformance)
+            {
+                appliedPerformance = true;
+                waveQuality?.SetValue(null, 0);
+                background?.SetValue(null, false);
+                if (frameSkip is not null)
+                    frameSkip.SetValue(null, Enum.ToObject(frameSkip.FieldType, 1));
+                Console.WriteLine("RAL: tModLoader performance mode enabled");
+            }
             Console.WriteLine($"RAL: drawable {width}x{height}, Terraria {(int)currentWidth.GetValue(null)!}x{(int)currentHeight.GetValue(null)!}");
         };
     }

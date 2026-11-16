@@ -42,12 +42,13 @@ internal static class GameRuntime
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
         var useMetal = (terrariaImage is not null || tModLoader) && profile.Get("Renderer") != "OpenGL ES" &&
             SdlInput.MetalAvailable();
+        var preferPerformance = tModLoader && profile.Get("Performance", "On") != "Off";
         var renderPercent = terrariaImage is null && !tModLoader ? 100 : profile.Get("RenderScale") switch
         {
             "50%" => 50,
             "75%" => 75,
             "Native" => 100,
-            _ => SdlInput.AutomaticRenderPercent(useMetal)
+            _ => preferPerformance ? 50 : SdlInput.AutomaticRenderPercent(useMetal)
         };
         var renderer = useMetal ? "Metal" : "OpenGL";
         SetHint("FNA3D_FORCE_DRIVER", renderer);
@@ -84,7 +85,7 @@ internal static class GameRuntime
             }
             if (terrariaImage is not null || tModLoader)
             {
-                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly);
+                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly, preferPerformance);
                 controls.ReadTouchScene = TerrariaCompatibility.TrackTouchScene(assembly);
                 controls.ReadAimOrigin = TerrariaCompatibility.TrackAimOrigin(assembly);
             }
