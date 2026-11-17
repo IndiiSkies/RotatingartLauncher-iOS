@@ -34,6 +34,7 @@ internal sealed class GameControls : IDisposable
     public Func<TouchScene>? ReadTouchScene { get; set; }
     public Func<bool>? ReadTextInput { get; set; }
     public Func<(double X, double Y)>? ReadAimOrigin { get; set; }
+    public Action<int>? FaceAim { get; set; }
     public Action? TogglePauseMenu { get; set; }
     public Action<UIEdgeInsets, CGSize>? ApplyHudInsets { get; set; }
     private bool pauseRequested;
@@ -230,7 +231,9 @@ internal sealed class GameControls : IDisposable
 
         wanted.Clear();
         heldImmediately.Clear();
-        surface?.CollectBindings(wanted, heldImmediately);
+        var aimFacing = surface?.CollectBindings(wanted, heldImmediately) ?? 0;
+        if (aimFacing != 0)
+            FaceAim?.Invoke(aimFacing);
         if (controllerAim || controllerBindings.Any(binding => binding != 0))
         {
             foreach (var controller in GCController.Controllers)
@@ -575,7 +578,7 @@ internal sealed class GameControls : IDisposable
                     (float)((location.Y - bounds.Y) / bounds.Height), false);
         }
 
-        public void CollectBindings(HashSet<int> result, HashSet<int> held)
+        public int CollectBindings(HashSet<int> result, HashSet<int> held)
         {
             var aimVector = Direction(AimStick, aim);
             var aiming = ActiveDirection(aimVector);
@@ -624,6 +627,10 @@ internal sealed class GameControls : IDisposable
             }
             result.UnionWith(held);
             result.Remove(0);
+            // Terraria can keep the original facing for the duration of a
+            // swing even as the cursor crosses to the other side.
+            return aiming && aimAndUse && Math.Abs((double)aimVector.X) >= 0.18
+                ? Math.Sign((double)aimVector.X) : 0;
         }
 
         private sealed class Stick : UIView

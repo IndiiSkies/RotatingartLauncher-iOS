@@ -157,6 +157,24 @@ internal static class TerrariaCompatibility
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected player belongs to the imported game.")]
+    public static Action<int>? TrackAimFacing(Assembly assembly)
+    {
+        var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
+        var localPlayer = main.GetProperty("LocalPlayer", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        var direction = localPlayer?.PropertyType.GetField("direction");
+        var turn = localPlayer?.PropertyType.GetMethod("ChangeDir", [typeof(int)]);
+        if (localPlayer is null || direction is null || turn is null)
+            return null;
+
+        return facing =>
+        {
+            if (localPlayer.GetValue(null) is { } player && direction.GetValue(player) is int current && current != facing)
+                turn.Invoke(player, [facing]);
+        };
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected type belongs to the imported executable.")]
     public static Action TrackDrawable(Assembly assembly, bool preferPerformance)
     {

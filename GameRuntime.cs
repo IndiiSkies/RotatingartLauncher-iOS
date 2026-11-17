@@ -97,6 +97,7 @@ internal static class GameRuntime
                 controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly, preferPerformance);
                 controls.ReadTouchScene = TerrariaCompatibility.TrackTouchScene(assembly);
                 controls.ReadAimOrigin = TerrariaCompatibility.TrackAimOrigin(assembly);
+                controls.FaceAim = TerrariaCompatibility.TrackAimFacing(assembly);
                 controls.ReadTextInput = TerrariaCompatibility.TrackTextInput(assembly);
                 controls.TogglePauseMenu = TerrariaCompatibility.TrackPauseMenu(assembly, controls.ReadTouchScene);
                 if (tModLoader)
