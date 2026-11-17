@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using RotatingArtLauncher;
@@ -63,7 +64,11 @@ internal static partial class DesktopPatches
         void Disable(string type, string name) => Rewrite(Method(type, name), Instruction.Create(OpCodes.Ret));
 
         // Avoid the Mono desktop assembly resolver and use the launcher's game context.
-        Rewrite(module.EntryPoint, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
+        // The legacy ZIP library uses IBM437 for archive filenames.
+        var codePages = module.ImportReference(typeof(CodePagesEncodingProvider).GetProperty(nameof(CodePagesEncodingProvider.Instance))!.GetMethod!);
+        var registerEncoding = module.ImportReference(typeof(Encoding).GetMethod(nameof(Encoding.RegisterProvider))!);
+        Rewrite(module.EntryPoint, Instruction.Create(OpCodes.Call, codePages), Instruction.Create(OpCodes.Call, registerEncoding),
+            Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
         Disable("Terraria.ModLoader.ModLoader", "EngineInit");
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
@@ -153,6 +158,11 @@ internal static partial class DesktopPatches
         memoryProbe.Operand = null;
         Disable("Terraria.ModLoader.UI.UIMemoryBar", "RecalculateMemory");
         Disable("Terraria.ModLoader.UI.UIMemoryBar", "DrawSelf");
+
+        var mapTarget = Method("Terraria.Main", "checkMap").Body.Instructions.Single(instruction => instruction.Offset == 0x8e);
+        // The world map renders 2D sprites with depth testing disabled.
+        mapTarget.OpCode = OpCodes.Ldc_I4_0;
+        FitWorldMapTargets(module);
 
         var captureTick = module.GetType("Terraria.Main").Methods.Where(method => method.HasBody)
             .SelectMany(method => method.Body.Instructions)
