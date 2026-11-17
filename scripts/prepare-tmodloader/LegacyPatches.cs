@@ -70,7 +70,7 @@ internal static partial class DesktopPatches
         Rewrite(module.EntryPoint, Instruction.Create(OpCodes.Call, codePages), Instruction.Create(OpCodes.Call, registerEncoding),
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
-        Disable("Terraria.ModLoader.ModLoader", "EngineInit");
+        PatchLegacyTextureDispatch(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
         // The desktop exception lives in WindowsBase. Localization only needs the format-error category.
@@ -208,6 +208,58 @@ internal static partial class DesktopPatches
         PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"));
         Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
     }
+    private static void PatchLegacyTextureDispatch(ModuleDefinition module)
+    {
+        var loader = module.GetType("Terraria.ModLoader.ModLoader");
+        var locker = module.GetType("Terraria.ModLoader.Engine.GLCallLocker");
+        var initialize = locker.Methods.Single(method => method.Name == "Init");
+        var stop = initialize.Body.Instructions.Single(instruction => instruction.Offset == 0x0f);
+        stop.OpCode = OpCodes.Ret;
+        stop.Operand = null;
+        foreach (var instruction in initialize.Body.Instructions.SkipWhile(instruction => instruction != stop).Skip(1).ToArray())
+            initialize.Body.GetILProcessor().Remove(instruction);
+        Rewrite(loader.Methods.Single(method => method.Name == "EngineInit"),
+            Instruction.Create(OpCodes.Call, initialize), Instruction.Create(OpCodes.Ret));
+
+        // Mod loading runs on a worker. Use the game's frame-pumped queue to
+        // upload textures on the graphics thread with either SDL3 renderer.
+        var fallback = module.GetType("Terraria.ModLoader.Engine.FallbackSyncContext");
+        var update = fallback.Methods.Single(method => method.Name == "Update");
+        var context = fallback.NestedTypes.Single(type => type.Name == "SyncContext");
+        context.IsNestedAssembly = true;
+        var actions = context.Fields.Single(field => field.Name == "actions");
+        actions.IsAssembly = true;
+        var enqueue = (MethodReference)context.Methods.Single(method => method.Name == "Post").Body.Instructions
+            .Single(instruction => instruction.Operand is MethodReference called && called.Name == "Enqueue").Operand;
+        var contextField = fallback.Fields.Single(field => field.Name == "ctx");
+        update.Body.Instructions[0].OpCode = OpCodes.Ldsfld;
+        update.Body.Instructions[0].Operand = contextField;
+        Rewrite(locker.Methods.Single(method => method.Name == "RunGLActions"),
+            Instruction.Create(OpCodes.Call, update), Instruction.Create(OpCodes.Ret));
+
+        var dispatch = locker.Methods.Single(method => method.Name == "InvokeAsync");
+        var instructions = dispatch.Body.Instructions;
+        var worker = instructions.Single(instruction => instruction.Offset == 0x4b);
+        var callback = (MethodReference)instructions.Single(instruction => instruction.OpCode == OpCodes.Ldftn).Operand;
+        var actionConstructor = (MethodReference)instructions.Single(instruction => instruction.Offset == 0xaa).Operand;
+        var taskGetter = (MethodReference)instructions.Single(instruction => instruction.Offset == 0x45).Operand;
+        var completionSource = (FieldReference)instructions.Single(instruction => instruction.Offset == 0x40).Operand;
+        dispatch.Body.ExceptionHandlers.Clear();
+        var il = dispatch.Body.GetILProcessor();
+        foreach (var instruction in instructions.SkipWhile(instruction => instruction != worker).Skip(1).ToArray())
+            il.Remove(instruction);
+        worker.OpCode = OpCodes.Ldsfld;
+        worker.Operand = actions;
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Ldloc_0), Instruction.Create(OpCodes.Ldftn, callback),
+            Instruction.Create(OpCodes.Newobj, actionConstructor), Instruction.Create(OpCodes.Callvirt, enqueue),
+            Instruction.Create(OpCodes.Ldloc_0), Instruction.Create(OpCodes.Ldfld, completionSource),
+            Instruction.Create(OpCodes.Callvirt, taskGetter), Instruction.Create(OpCodes.Ret)
+        })
+            il.Append(instruction);
+    }
+
     private static void LogLegacyAudioFailure(MethodDefinition method, int offset, MethodReference getLogger,
         MethodReference logError, string message, FieldDefinition? reported = null)
     {
