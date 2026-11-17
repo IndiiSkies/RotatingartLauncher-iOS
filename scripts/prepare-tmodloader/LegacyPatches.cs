@@ -137,6 +137,8 @@ internal static partial class DesktopPatches
         updateAudio.DeclaringType.Fields.Add(reported);
         LogLegacyAudioFailure(updateAudio, 0x15f4, getLogger, logError, "Legacy audio playback failed", reported);
 
+        PatchLegacyBackspace(Method("Terraria.Main", "GetInputText"));
+
         var quitGame = Method("Terraria.Main", "QuitGame");
         // FNA disposes its own SDL3 window after Game.Exit returns from the run loop.
         foreach (var instruction in quitGame.Body.Instructions.Where(instruction => instruction.Offset is >= 0x11 and < 0x21))
@@ -208,6 +210,52 @@ internal static partial class DesktopPatches
         PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"));
         Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
     }
+    private static void PatchLegacyBackspace(MethodDefinition input)
+    {
+        var module = input.Module;
+        var body = input.Body;
+        var il = body.GetILProcessor();
+        Instruction At(int offset) => body.Instructions.Single(instruction => instruction.Offset == offset);
+        var sawBackspace = new VariableDefinition(module.TypeSystem.Boolean);
+        body.Variables.Add(sawBackspace);
+        body.InitLocals = true;
+        var key = body.Variables[9];
+        var text = body.Variables[0];
+        var pending = body.Variables[1];
+        var checkOtherKeys = At(0x020d);
+        var nextEvent = At(0x023e);
+        var afterKeyboardState = At(0x026f);
+        var finish = At(0x037e);
+        var concat = (MethodReference)At(0x0255).Operand;
+        var length = module.ImportReference(typeof(string).GetProperty(nameof(string.Length))!.GetMethod!);
+        var substring = module.ImportReference(typeof(string).GetMethod(nameof(string.Substring), [typeof(int), typeof(int)])!);
+        var markDeleted = Instruction.Create(OpCodes.Ldc_I4_1);
+
+        // A software Backspace can arrive as down and up before the next poll.
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Ldloc, key), Instruction.Create(OpCodes.Ldc_I4_8),
+            Instruction.Create(OpCodes.Bne_Un, checkOtherKeys),
+            Instruction.Create(OpCodes.Ldloc, text), Instruction.Create(OpCodes.Ldloc, pending),
+            Instruction.Create(OpCodes.Call, concat), Instruction.Create(OpCodes.Stloc, text),
+            Instruction.Create(OpCodes.Ldstr, ""), Instruction.Create(OpCodes.Stloc, pending),
+            Instruction.Create(OpCodes.Ldloc, text), Instruction.Create(OpCodes.Callvirt, length),
+            Instruction.Create(OpCodes.Brfalse, markDeleted),
+            Instruction.Create(OpCodes.Ldloc, text), Instruction.Create(OpCodes.Ldc_I4_0),
+            Instruction.Create(OpCodes.Ldloc, text), Instruction.Create(OpCodes.Callvirt, length),
+            Instruction.Create(OpCodes.Ldc_I4_1), Instruction.Create(OpCodes.Sub),
+            Instruction.Create(OpCodes.Callvirt, substring), Instruction.Create(OpCodes.Stloc, text),
+            markDeleted, Instruction.Create(OpCodes.Stloc, sawBackspace), Instruction.Create(OpCodes.Br, nextEvent)
+        })
+            il.InsertBefore(checkOtherKeys, instruction);
+
+        // Keep the polled-key fallback, but do not delete twice for the same event.
+        il.InsertBefore(afterKeyboardState, Instruction.Create(OpCodes.Ldloc, sawBackspace));
+        il.InsertBefore(afterKeyboardState, Instruction.Create(OpCodes.Brtrue, finish));
+        At(0x01f7).OpCode = OpCodes.Br;
+        At(0x024b).OpCode = OpCodes.Blt;
+    }
+
     private static void PatchLegacyTextureDispatch(ModuleDefinition module)
     {
         var loader = module.GetType("Terraria.ModLoader.ModLoader");
