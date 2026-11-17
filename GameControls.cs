@@ -20,6 +20,7 @@ internal sealed class GameControls : IDisposable
     private readonly int[] controllerBindings;
     private readonly bool controllerAim;
     private TouchSurface? surface;
+    private uint desktopInputSerial;
     private UIView? gameView;
     private UIButton? keyboardButton;
     private NSLayoutConstraint? keyboardLeading;
@@ -77,9 +78,11 @@ internal sealed class GameControls : IDisposable
             gameView = view;
             if (profile.Get("Touch", "On") != "Off")
             {
+                desktopInputSerial = SdlInput.DesktopInputSerial();
+                SdlInput.ObserveDesktopInput(true);
                 surface = new TouchSurface(view.Bounds, view, bindings,
                     profile.Get("Pointer", ReadTouchScene is null ? "Tap and drag" : "Aim only"),
-                    ReadTouchScene is not null, ReadAimOrigin, Sync,
+                    ReadTouchScene is not null, ReadAimOrigin, Sync, RestoreTouchControls,
                     TogglePauseMenu is null ? null : () => pauseRequested = true);
                 view.AddSubview(surface);
             }
@@ -95,6 +98,12 @@ internal sealed class GameControls : IDisposable
         }
 
         surface?.SetScene(ReadTouchScene?.Invoke() ?? TouchScene.Gameplay);
+        var observed = SdlInput.DesktopInputSerial();
+        if (surface is { } overlay && desktopInputSerial != observed)
+        {
+            desktopInputSerial = observed;
+            overlay.SetControlsVisible(false);
+        }
         UpdateTextInput();
         if (keyboardLeading is { } leading)
         {
@@ -201,9 +210,17 @@ internal sealed class GameControls : IDisposable
 
     private void RemoveSurface()
     {
+        if (surface is not null)
+            SdlInput.ObserveDesktopInput(false);
         surface?.RemoveFromSuperview();
         surface?.Dispose();
         surface = null;
+    }
+
+    private void RestoreTouchControls()
+    {
+        desktopInputSerial = SdlInput.DesktopInputSerial();
+        surface?.SetControlsVisible(true);
     }
 
     private void Sync()
@@ -299,6 +316,7 @@ internal sealed class GameControls : IDisposable
         private readonly string pointerMode;
         private readonly bool twinStick;
         private readonly Action changed;
+        private readonly Action restoreTouchControls;
         private readonly Func<(double X, double Y)>? readAimOrigin;
         private readonly Dictionary<IntPtr, Contact> contacts = [];
         private readonly Stick movement;
@@ -310,11 +328,13 @@ internal sealed class GameControls : IDisposable
         private TouchScene scene = TouchScene.Gameplay;
         private bool Gameplay => scene == TouchScene.Gameplay;
         private bool aimAndUse = true;
+        private bool controlsVisible = true;
 
         private readonly record struct Contact(string Target, CGPoint Position);
 
         public TouchSurface(CGRect frame, UIView renderView, IReadOnlyDictionary<string, int> bindings, string pointerMode,
-            bool twinStick, Func<(double X, double Y)>? readAimOrigin, Action changed, Action? requestPause) : base(frame)
+            bool twinStick, Func<(double X, double Y)>? readAimOrigin, Action changed,
+            Action restoreTouchControls, Action? requestPause) : base(frame)
         {
             this.bindings = bindings;
             this.renderView = renderView;
@@ -322,6 +342,7 @@ internal sealed class GameControls : IDisposable
             this.twinStick = twinStick;
             this.readAimOrigin = readAimOrigin;
             this.changed = changed;
+            this.restoreTouchControls = restoreTouchControls;
             this.requestPause = requestPause;
             BackgroundColor = UIColor.Clear;
             MultipleTouchEnabled = true;
@@ -399,15 +420,26 @@ internal sealed class GameControls : IDisposable
             UpdateVisibility();
         }
 
+        public void SetControlsVisible(bool visible)
+        {
+            if (controlsVisible == visible)
+                return;
+            controlsVisible = visible;
+            if (!visible)
+                ClearTouches();
+            UpdateVisibility();
+        }
+
         private void UpdateVisibility()
         {
-            movement.Hidden = !Gameplay;
-            aim.Hidden = !Gameplay || !twinStick;
+            movement.Hidden = !controlsVisible || !Gameplay;
+            aim.Hidden = movement.Hidden || !twinStick;
             aimMode.Hidden = aim.Hidden;
-            pause.Hidden = requestPause is null || scene is not (TouchScene.Gameplay or TouchScene.Inventory or TouchScene.Options);
+            pause.Hidden = !controlsVisible || requestPause is null ||
+                scene is not (TouchScene.Gameplay or TouchScene.Inventory or TouchScene.Options);
             pause.Text = scene == TouchScene.Options ? "Back" : "Pause";
             for (var index = 0; index < buttons.Length; index++)
-                buttons[index].Hidden = bindings[ActionIds[index]] == 0 ||
+                buttons[index].Hidden = !controlsVisible || bindings[ActionIds[index]] == 0 ||
                     (!Gameplay && (scene != TouchScene.Inventory || ActionIds[index] != "Inventory"));
         }
 
@@ -421,6 +453,7 @@ internal sealed class GameControls : IDisposable
 
         public override void TouchesBegan(NSSet touches, UIEvent? evt)
         {
+            restoreTouchControls();
             foreach (var touch in touches.ToArray<UITouch>())
             {
                 var point = touch.LocationInView(this);

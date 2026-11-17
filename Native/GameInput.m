@@ -48,6 +48,63 @@ SDL_DECLSPEC void RAL_LogMemory(Uint64 managedLive, Uint64 managedAllocated, int
 
 // Use SDL's input state as well as its event queue. FNA polls both.
 static const SDL_MouseID virtualMouse = 0x52414c;
+static SDL_AtomicInt desktopInputSerial;
+
+void RAL_RecordDesktopInput(void)
+{
+    SDL_AddAtomicInt(&desktopInputSerial, 1);
+}
+
+static bool SDLCALL ObserveDesktopInput(void *userdata, SDL_Event *event)
+{
+    SDL_MouseID mouse;
+    switch (event->type) {
+    case SDL_EVENT_KEYBOARD_ADDED:
+    case SDL_EVENT_MOUSE_ADDED:
+        RAL_RecordDesktopInput();
+        return true;
+    case SDL_EVENT_KEY_DOWN:
+        if (event->key.which != SDL_GLOBAL_KEYBOARD_ID) {
+            RAL_RecordDesktopInput();
+        }
+        return true;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (event->motion.xrel == 0 && event->motion.yrel == 0) {
+            return true;
+        }
+        mouse = event->motion.which;
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        mouse = event->button.which;
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        mouse = event->wheel.which;
+        break;
+    default:
+        return true;
+    }
+    if (mouse != virtualMouse && mouse != SDL_TOUCH_MOUSEID && mouse != SDL_PEN_MOUSEID) {
+        RAL_RecordDesktopInput();
+    }
+    return true;
+}
+
+SDL_DECLSPEC void RAL_ObserveDesktopInput(bool enabled)
+{
+    if (enabled) {
+        SDL_AddEventWatch(ObserveDesktopInput, NULL);
+        if (SDL_HasKeyboard() || SDL_HasMouse()) {
+            RAL_RecordDesktopInput();
+        }
+    } else {
+        SDL_RemoveEventWatch(ObserveDesktopInput, NULL);
+    }
+}
+
+SDL_DECLSPEC Uint32 RAL_DesktopInputSerial(void)
+{
+    return (Uint32)SDL_GetAtomicInt(&desktopInputSerial);
+}
 
 static SDL_Window *GameWindow(void)
 {

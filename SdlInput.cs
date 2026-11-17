@@ -17,6 +17,12 @@ internal static class SdlInput
     [DllImport("__Internal", EntryPoint = "RAL_FrameSerial")]
     internal static extern uint FrameSerial();
 
+    [DllImport("__Internal", EntryPoint = "RAL_ObserveDesktopInput")]
+    internal static extern void ObserveDesktopInput([MarshalAs(UnmanagedType.I1)] bool enabled);
+
+    [DllImport("__Internal", EntryPoint = "RAL_DesktopInputSerial")]
+    internal static extern uint DesktopInputSerial();
+
     [DllImport("__Internal", EntryPoint = "RAL_DrawableSize")]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool DrawableSize(out int width, out int height);

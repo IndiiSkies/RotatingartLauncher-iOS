@@ -85,6 +85,26 @@ patch_sdl_render_scale("${sdl_uikit}/SDL_uikitopengles.m" "context = [[SDLEAGLCo
 patch_sdl_render_scale("${sdl_uikit}/SDL_uikitmetalview.m" "metalview = [[SDL_uikitmetalview alloc] initWithFrame:data.uiwindow.bounds")
 patch_sdl_render_scale("${sdl_uikit}/SDL_uikitwindow.m" "*w = (int)(size.width * scale);")
 
+# UIKit can receive a physical key before GameController registers the device.
+set(sdl_input_view "${sdl_uikit}/SDL_uikitview.m")
+file(READ "${sdl_input_view}" input_view_source)
+if(NOT input_view_source MATCHES "RAL_RecordDesktopInput")
+    set(press_handler [=[- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+{
+    if (!SDL_HasKeyboard()) {
+        for (UIPress *press in presses) {]=])
+    string(FIND "${input_view_source}" "${press_handler}" press_handler_index)
+    if(press_handler_index EQUAL -1)
+        message(FATAL_ERROR "SDL UIKit physical keyboard handler changed")
+    endif()
+    string(REPLACE "${press_handler}" "${press_handler}
+            if (press.key) {
+                extern void RAL_RecordDesktopInput(void);
+                RAL_RecordDesktopInput();
+            }" input_view_source "${input_view_source}")
+    file(WRITE "${sdl_input_view}" "${input_view_source}")
+endif()
+
 # Keep SDL's keyboard responder attached and focusable even though the game
 # draws its own text field. A hidden zero-size UIKit field can accept a
 # responder request without presenting the keyboard.
