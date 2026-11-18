@@ -31,7 +31,7 @@ public static class RawTextureLoader
         return ReadBatches<TTexture>(device, stream, width, height, upload => upload());
     }
 
-    private static (int Width, int Height) ReadHeader(BinaryReader reader)
+    internal static (int Width, int Height) ReadHeader(BinaryReader reader)
     {
         var version = reader.ReadInt32();
         if (version != 1)

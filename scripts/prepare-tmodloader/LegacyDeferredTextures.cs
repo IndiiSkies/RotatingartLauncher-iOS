@@ -46,6 +46,7 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldarg_1),
             Instruction.Create(OpCodes.Ldsfld, main.Fields.Single(field => field.Name == "instance")),
             Instruction.Create(OpCodes.Callvirt, getDevice),
+            Instruction.Create(OpCodes.Ldarg_3),
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldftn, Get("GetFileStream")),
             Instruction.Create(OpCodes.Newobj, createOpen),
             Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, dispatch),
@@ -54,34 +55,5 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldc_I4_1), Instruction.Create(OpCodes.Ret)
         })
             il.InsertBefore(entry, instruction);
-
-        foreach (var method in new[] { Get("GetTexture"),
-                     module.GetType("Terraria.ModLoader.ModContent").Methods.Single(method => method.Name == "TryGetTexture") })
-        {
-            var lookup = method.Body.Instructions.Single(instruction => instruction.Operand is MethodReference called &&
-                called.Name == "TryGetValue");
-            lookup.OpCode = OpCodes.Call;
-            lookup.Operand = Deferred(nameof(DeferredRawTextures<IDisposable>.TryGet));
-        }
-
-        var unload = Get("UnloadContent");
-        var clear = unload.Body.Instructions.Single(instruction => instruction.Operand == textures &&
-            instruction.Next.Operand is MethodReference called && called.Name == "Clear").Next;
-        unload.Body.GetILProcessor().InsertBefore(clear, Instruction.Create(OpCodes.Dup));
-        unload.Body.GetILProcessor().InsertBefore(clear,
-            Instruction.Create(OpCodes.Call, Deferred(nameof(DeferredRawTextures<IDisposable>.Clear))));
-
-        var memory = module.GetType("Terraria.ModLoader.Core.MemoryTracking");
-        var estimate = memory.NestedTypes.SelectMany(type => type.Methods).Single(method =>
-            method.Name.StartsWith("<Finish>", StringComparison.Ordinal) &&
-            method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName == texture.FullName);
-        var resident = estimate.Body.Instructions[0];
-        var estimateIL = estimate.Body.GetILProcessor();
-        foreach (var instruction in new[]
-        {
-            Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Brtrue_S, resident),
-            Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Ret)
-        })
-            estimateIL.InsertBefore(resident, instruction);
     }
 }

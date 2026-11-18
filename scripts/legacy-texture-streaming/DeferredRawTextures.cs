@@ -1,64 +1,49 @@
-using System.Runtime.CompilerServices;
+using System.Reflection;
 
 namespace LegacyTextureStreaming;
 
 public static class DeferredRawTextures<T> where T : class, IDisposable
 {
-    private sealed record Pending(string Entry, object Device, Func<string, bool, Stream> Open,
-        Func<Func<T>, Task<T>> Dispatch);
-
-    private static readonly ConditionalWeakTable<IDictionary<string, T>, Dictionary<string, Pending>> Archives = new();
-
     public static bool ShouldDefer(string path, int size) =>
         size >= 256 * 1024 && path.EndsWith(".rawimg", StringComparison.OrdinalIgnoreCase) &&
         (path.StartsWith("ExtraTextures/", StringComparison.Ordinal) ||
-         (path.StartsWith("NPCs/", StringComparison.Ordinal) &&
-          path.Contains("Glow", StringComparison.OrdinalIgnoreCase)));
+         path.StartsWith("NPCs/", StringComparison.Ordinal) ||
+         path.StartsWith("Projectiles/", StringComparison.Ordinal) ||
+         path.StartsWith("Items/", StringComparison.Ordinal));
 
     public static void Register(IDictionary<string, T> textures, string entry, object device,
-        Func<string, bool, Stream> open, Func<Func<T>, Task<T>> dispatch)
+        Func<Stream> initialOpen, Func<string, bool, Stream> reopen, Func<Func<T>, Task<T>> dispatch)
     {
+        // LoadResources owns the entry stream returned by initialOpen.
+        using var reader = new BinaryReader(initialOpen(), System.Text.Encoding.UTF8, leaveOpen: true);
+        var (width, height) = RawTextureLoader.ReadHeader(reader);
+
         var key = Path.ChangeExtension(entry, null);
-        lock (textures)
+        T? texture = null;
+        var uploaded = false;
+        Action upload = () => dispatch(() =>
         {
-            textures[key] = null!;
-            Archives.GetOrCreateValue(textures)[key] = new Pending(entry, device, open, dispatch);
-        }
-    }
-
-    public static bool TryGet(IDictionary<string, T> textures, string key, out T value)
-    {
-        Pending pending;
-        Dictionary<string, Pending> entries;
-        lock (textures)
-        {
-            if (!textures.TryGetValue(key, out value!))
-                return false;
-            if (value is not null || !Archives.TryGetValue(textures, out entries!) ||
-                !entries.TryGetValue(key, out pending!))
-                return true;
-        }
-
-        // Every deferred miss is serialized on the graphics thread. Release
-        // the dictionary lock before dispatching so the game thread can proceed.
-        value = pending.Dispatch(() =>
-        {
-            lock (textures)
+            var target = texture!;
+            if (!uploaded && !(bool)IsDisposed.GetValue(target)!)
             {
-                if (textures[key] is { } loaded)
-                    return loaded;
-                var texture = RawTextureLoader.LoadOnGraphicsThread<T>(pending.Device, pending.Open(pending.Entry, true));
-                textures[key] = texture;
-                entries.Remove(key);
-                return texture;
+                using var source = RawTextureLoader.LoadOnGraphicsThread<T>(device, reopen(entry, true));
+                Name.SetValue(source, Name.GetValue(target));
+                Adopt.Invoke(target, [source]);
+                uploaded = true;
             }
+            return target;
         }).GetAwaiter().GetResult();
-        return true;
+
+        texture = (T)Create.Invoke([device, width, height, upload]);
+        Name.SetValue(texture, key);
+        lock (textures)
+            textures[key] = texture;
     }
 
-    public static void Clear(IDictionary<string, T> textures)
-    {
-        lock (textures)
-            Archives.Remove(textures);
-    }
+    private static readonly Type Device = typeof(T).Assembly.GetType("Microsoft.Xna.Framework.Graphics.GraphicsDevice", true)!;
+    private static readonly ConstructorInfo Create =
+        typeof(T).GetConstructor([Device, typeof(int), typeof(int), typeof(Action)])!;
+    private static readonly MethodInfo Adopt = typeof(T).GetMethod("AdoptDeferredTexture")!;
+    private static readonly PropertyInfo IsDisposed = typeof(T).GetProperty("IsDisposed")!;
+    private static readonly PropertyInfo Name = typeof(T).GetProperty("Name")!;
 }

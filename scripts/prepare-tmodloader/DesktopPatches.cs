@@ -447,7 +447,7 @@ internal static partial class DesktopPatches
         Write(detours, target);
     }
 
-    private static void PatchFna(string source, AssemblyDefinition reLogicAssembly, string target)
+    private static void PatchFna(string source, AssemblyDefinition reLogicAssembly, string target, bool legacy = false)
     {
         using var fna = AssemblyDefinition.ReadAssembly(source);
         var module = fna.MainModule;
@@ -468,6 +468,8 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ret),
             normal, Instruction.Create(OpCodes.Call, (MethodReference)resolve.Operand), Instruction.Create(OpCodes.Ret));
         resolve.Operand = helper;
+        if (legacy)
+            PatchLegacyFnaDeferredTextures(module);
         Write(fna, target);
     }
 
