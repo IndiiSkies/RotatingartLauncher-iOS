@@ -111,7 +111,7 @@ For Fargo’s Mutant Mod v2.4.2, prepare the original Legacy archive with `dotne
 
 ### Managed Legacy hooks
 
-Append `--on-hooks scripts/legacy-mods/managed-hooks.txt` to the Legacy preparation command for the tested Calamity and Thorium hook set. To provide a custom hook set, pass its manifest to `--on-hooks`. Put one event per line in the manifest, for example `On.Terraria.Item::AffixName`. For overloaded methods, use the event name from `TerrariaHooks.dll`, including its overload suffix. Lines beginning with `#` are comments.
+Append `--on-hooks scripts/legacy-mods/managed-hooks.txt` to the Legacy preparation command for the tested Legacy mod pack hook set. To provide a custom hook set, pass its manifest to `--on-hooks`. Put one event per line in the manifest, for example `On.Terraria.Item::AffixName`. For overloaded methods, use the event name from `TerrariaHooks.dll`, including its overload suffix. Lines beginning with `#` are comments.
 
 The game executes these hooks as managed delegates and supplies the original method through the usual `orig` parameter. Copy the prepared `TerrariaHooks.dll` together with `LegacyTextureStreaming.dll` and `tModLoader.Legacy.exe` when updating an existing folder. `IL.*` edits and direct MonoMod detours remain unsupported.
 

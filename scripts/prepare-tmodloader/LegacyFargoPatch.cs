@@ -16,7 +16,40 @@ internal static partial class DesktopPatches
                 {
                     Constant = true
                 });
+                SkipMissingFargoRecipeItems(module);
             });
+
+    private static void SkipMissingFargoRecipeItems(ModuleDefinition module)
+    {
+        var recipes = module.GetType("Fargowiltas.FargoRecipes");
+        MethodDefinition BannerRecipe(string name) => recipes.Methods.Single(method =>
+            method.Name.StartsWith("<AddBannerToItemRecipes>g__" + name + "|", StringComparison.Ordinal));
+
+        void RequireItem(MethodDefinition method, int parameter)
+        {
+            var il = method.Body.GetILProcessor();
+            var entry = method.Body.Instructions[0];
+            il.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg, method.Parameters[parameter]));
+            il.InsertBefore(entry, Instruction.Create(OpCodes.Ldc_I4_0));
+            il.InsertBefore(entry, Instruction.Create(OpCodes.Ble, method.Body.Instructions.Last()));
+        }
+
+        var single = BannerRecipe("AddBannerToItemRecipe");
+        RequireItem(single, 0);
+        RequireItem(single, 1);
+        RequireItem(BannerRecipe("AddGroupToItemRecipe"), 1);
+
+        var multiple = BannerRecipe("AddBannerToItemsRecipe");
+        RequireItem(multiple, 0);
+        var instructions = multiple.Body.Instructions;
+        var result = instructions.Single(instruction => instruction.OpCode == OpCodes.Ldelem_I4).Next;
+        var nextResult = instructions.Single(instruction =>
+            instruction.Operand is MethodReference method && method.Name == "AddRecipe").Next;
+        var il = multiple.Body.GetILProcessor();
+        il.InsertAfter(result, Instruction.Create(OpCodes.Ldloc_2));
+        il.InsertAfter(result.Next, Instruction.Create(OpCodes.Ldc_I4_0));
+        il.InsertAfter(result.Next.Next, Instruction.Create(OpCodes.Ble, nextResult));
+    }
 
     private static void PatchLegacyFargoLoading(ModuleDefinition module)
     {

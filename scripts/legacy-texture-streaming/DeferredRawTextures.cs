@@ -4,15 +4,9 @@ namespace LegacyTextureStreaming;
 
 public static class DeferredRawTextures<T> where T : class, IDisposable
 {
+    // Legacy mods use their own folder conventions. Only the texture format and size matter.
     public static bool ShouldDefer(string path, int size) =>
-        size >= 64 * 1024 && path.EndsWith(".rawimg", StringComparison.OrdinalIgnoreCase) &&
-        (path.StartsWith("ExtraTextures/", StringComparison.Ordinal) ||
-         path.StartsWith("NPCs/", StringComparison.Ordinal) ||
-         path.StartsWith("Projectiles/", StringComparison.Ordinal) ||
-         path.StartsWith("Items/", StringComparison.Ordinal) ||
-         path.StartsWith("Tiles/", StringComparison.Ordinal) ||
-         path.StartsWith("Walls/", StringComparison.Ordinal) ||
-         path.StartsWith("Backgrounds/", StringComparison.Ordinal));
+        size >= 8 * 1024 && path.EndsWith(".rawimg", StringComparison.OrdinalIgnoreCase);
 
     public static void Register(IDictionary<string, T> textures, string entry, object device,
         Func<Stream> initialOpen, Func<string, bool, Stream> reopen, Func<Func<T>, Task<T>> dispatch)
