@@ -8,16 +8,20 @@ public static class LegacyAudio
 {
     private static long nextPressureCollection;
 
-    public static byte[] DecodeVorbis(long frames, int channels, Func<float[], int, int, int> read)
+    public static void CollectUnderPressure()
     {
-        if (OperatingSystem.IsIOS() && AvailableMemory() < 160 * 1024 * 1024 &&
-            Environment.TickCount64 >= nextPressureCollection)
+        if (OperatingSystem.IsIOS() && Environment.TickCount64 >= nextPressureCollection &&
+            AvailableMemory() < 192 * 1024 * 1024)
         {
             // Leave room for the next decoder and the native SoundEffect copy.
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
             nextPressureCollection = Environment.TickCount64 + 1500;
         }
+    }
 
+    public static byte[] DecodeVorbis(long frames, int channels, Func<float[], int, int, int> read)
+    {
+        CollectUnderPressure();
         var output = new byte[checked((int)(frames * channels * sizeof(short)))];
         var samples = ArrayPool<float>.Shared.Rent(4096);
         try

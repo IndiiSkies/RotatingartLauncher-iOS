@@ -74,6 +74,7 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
         PatchLegacyTextureDispatch(module);
+        PatchLegacyDeferredTextures(module);
         PatchArchiveReads(module);
         PatchLegacyWebLinks(module);
         PatchLegacyModAssemblyLoading(module);
