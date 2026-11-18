@@ -59,10 +59,6 @@ static bool SDLCALL ObserveDesktopInput(void *userdata, SDL_Event *event)
 {
     SDL_MouseID mouse;
     switch (event->type) {
-    case SDL_EVENT_KEYBOARD_ADDED:
-    case SDL_EVENT_MOUSE_ADDED:
-        RAL_RecordDesktopInput();
-        return true;
     case SDL_EVENT_KEY_DOWN:
         if (event->key.which != SDL_GLOBAL_KEYBOARD_ID) {
             RAL_RecordDesktopInput();
@@ -83,7 +79,10 @@ static bool SDLCALL ObserveDesktopInput(void *userdata, SDL_Event *event)
     default:
         return true;
     }
-    if (mouse != virtualMouse && mouse != SDL_TOUCH_MOUSEID && mouse != SDL_PEN_MOUSEID) {
+    // UIKit reports genuine indirect pointer input at its source. SDL also
+    // uses the global ID for game-generated cursor warps.
+    if (mouse != SDL_GLOBAL_MOUSE_ID && mouse != virtualMouse &&
+        mouse != SDL_TOUCH_MOUSEID && mouse != SDL_PEN_MOUSEID) {
         RAL_RecordDesktopInput();
     }
     return true;
@@ -93,9 +92,6 @@ SDL_DECLSPEC void RAL_ObserveDesktopInput(bool enabled)
 {
     if (enabled) {
         SDL_AddEventWatch(ObserveDesktopInput, NULL);
-        if (SDL_HasKeyboard() || SDL_HasMouse()) {
-            RAL_RecordDesktopInput();
-        }
     } else {
         SDL_RemoveEventWatch(ObserveDesktopInput, NULL);
     }

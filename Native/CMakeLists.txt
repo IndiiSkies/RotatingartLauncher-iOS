@@ -104,6 +104,21 @@ if(NOT input_view_source MATCHES "RAL_RecordDesktopInput")
             }" input_view_source "${input_view_source}")
     file(WRITE "${sdl_input_view}" "${input_view_source}")
 endif()
+if(NOT input_view_source MATCHES "RAL_PHYSICAL_POINTER")
+    foreach(pointer_event IN ITEMS
+        "SDL_SendMouseMotion(0, sdlwindow, SDL_GLOBAL_MOUSE_ID, false, point.x, point.y);"
+        "SDL_SendMouseMotion(0, sdlwindow, SDL_GLOBAL_MOUSE_ID, false, locationInView.x, locationInView.y);"
+        "SDL_SendMouseButton(UIKit_GetEventTimestamp([touch timestamp]), sdlwindow, SDL_GLOBAL_MOUSE_ID, button, true);")
+        string(FIND "${input_view_source}" "${pointer_event}" pointer_event_index)
+        if(pointer_event_index EQUAL -1)
+            message(FATAL_ERROR "SDL UIKit indirect pointer handler changed")
+        endif()
+        string(REPLACE "${pointer_event}"
+            "{ extern void RAL_RecordDesktopInput(void); RAL_RecordDesktopInput(); ${pointer_event} } /* RAL_PHYSICAL_POINTER */"
+            input_view_source "${input_view_source}")
+    endforeach()
+    file(WRITE "${sdl_input_view}" "${input_view_source}")
+endif()
 
 # Keep SDL's keyboard responder attached and focusable even though the game
 # draws its own text field. A hidden zero-size UIKit field can accept a

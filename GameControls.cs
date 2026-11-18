@@ -103,7 +103,8 @@ internal sealed class GameControls : IDisposable
         if (surface is { } overlay && desktopInputSerial != observed)
         {
             desktopInputSerial = observed;
-            overlay.SetControlsVisible(false);
+            if (!overlay.HasTouches)
+                overlay.SetControlsVisible(false);
         }
         UpdateTextInput();
         if (keyboardLeading is { } leading)
@@ -285,6 +286,7 @@ internal sealed class GameControls : IDisposable
 
     private void Release()
     {
+        surface?.ResetActiveTouches();
         surface?.ClearTouches();
         foreach (var binding in sent.Keys)
             SdlInput.Send(binding, false);
@@ -322,6 +324,8 @@ internal sealed class GameControls : IDisposable
         private readonly Action restoreTouchControls;
         private readonly Func<(double X, double Y)>? readAimOrigin;
         private readonly Dictionary<IntPtr, Contact> contacts = [];
+        private readonly HashSet<IntPtr> activeTouches = [];
+        public bool HasTouches => activeTouches.Count != 0;
         private readonly Stick movement;
         private readonly Stick aim;
         private readonly UILabel aimMode;
@@ -448,17 +452,25 @@ internal sealed class GameControls : IDisposable
 
         public override UIView? HitTest(CGPoint point, UIEvent? uievent)
         {
-            if (uievent?.Type != UIEventType.Touches ||
-                uievent.AllTouches?.ToArray<UITouch>().Any(touch => touch.Type == UITouchType.IndirectPointer) == true)
+            if (uievent?.Type != UIEventType.Touches)
+                return null;
+            var touches = uievent.AllTouches?.ToArray<UITouch>();
+            if (touches is { Length: > 0 } && touches.All(touch => !IsDirectTouch(touch)))
                 return null;
             return PointInside(point, uievent) ? this : null;
         }
 
+        private static bool IsDirectTouch(UITouch touch) =>
+            touch.Type is UITouchType.Direct or UITouchType.Stylus;
+
         public override void TouchesBegan(NSSet touches, UIEvent? evt)
         {
-            restoreTouchControls();
             foreach (var touch in touches.ToArray<UITouch>())
             {
+                if (!IsDirectTouch(touch))
+                    continue;
+                activeTouches.Add(touch.Handle);
+                restoreTouchControls();
                 var point = touch.LocationInView(this);
                 var target = TargetAt(point);
                 if (target is null || contacts.Values.Any(contact => contact.Target == target))
@@ -530,6 +542,8 @@ internal sealed class GameControls : IDisposable
         {
             foreach (var touch in touches.ToArray<UITouch>())
             {
+                if (activeTouches.Remove(touch.Handle))
+                    restoreTouchControls();
                 if (!contacts.Remove(touch.Handle, out var contact) || cancelled)
                     continue;
                 var point = touch.LocationInView(this);
@@ -550,6 +564,8 @@ internal sealed class GameControls : IDisposable
             contacts.Clear();
             UpdateSticks();
         }
+
+        public void ResetActiveTouches() => activeTouches.Clear();
 
         private void UpdateSticks()
         {
