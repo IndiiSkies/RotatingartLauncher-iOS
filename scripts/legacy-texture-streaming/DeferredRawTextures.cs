@@ -5,11 +5,14 @@ namespace LegacyTextureStreaming;
 public static class DeferredRawTextures<T> where T : class, IDisposable
 {
     public static bool ShouldDefer(string path, int size) =>
-        size >= 256 * 1024 && path.EndsWith(".rawimg", StringComparison.OrdinalIgnoreCase) &&
+        size >= 64 * 1024 && path.EndsWith(".rawimg", StringComparison.OrdinalIgnoreCase) &&
         (path.StartsWith("ExtraTextures/", StringComparison.Ordinal) ||
          path.StartsWith("NPCs/", StringComparison.Ordinal) ||
          path.StartsWith("Projectiles/", StringComparison.Ordinal) ||
-         path.StartsWith("Items/", StringComparison.Ordinal));
+         path.StartsWith("Items/", StringComparison.Ordinal) ||
+         path.StartsWith("Tiles/", StringComparison.Ordinal) ||
+         path.StartsWith("Walls/", StringComparison.Ordinal) ||
+         path.StartsWith("Backgrounds/", StringComparison.Ordinal));
 
     public static void Register(IDictionary<string, T> textures, string entry, object device,
         Func<Stream> initialOpen, Func<string, bool, Stream> reopen, Func<Func<T>, Task<T>> dispatch)
