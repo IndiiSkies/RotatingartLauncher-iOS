@@ -77,6 +77,7 @@ internal static partial class DesktopPatches
         PatchLegacyTextureDispatch(module);
         PatchLegacyArchiveReads(module);
         PatchLegacyWebLinks(module);
+        PatchLegacyModAssemblyLoading(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
         // The desktop exception lives in WindowsBase. Localization only needs the format-error category.
@@ -333,6 +334,22 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, upload),
             Instruction.Create(OpCodes.Newobj, constructor), Instruction.Create(OpCodes.Call, load),
             Instruction.Create(OpCodes.Ret));
+    }
+
+    private static void PatchLegacyModAssemblyLoading(ModuleDefinition module)
+    {
+        var settings = module.GetType("Terraria.ModLoader.Config.ConfigManager").Fields
+            .Single(field => field.Name == "serializerSettings");
+        var loadedMod = module.GetType("Terraria.ModLoader.Core.AssemblyManager").NestedTypes
+            .Single(type => type.Name == "LoadedMod");
+        var loadAssembly = loadedMod.Methods.Single(method => method.Name == "LoadAssembly");
+        var load = loadAssembly.Body.Instructions.Single(instruction => instruction.Operand is MethodReference method &&
+            method.FullName == "System.Reflection.Assembly System.Reflection.Assembly::Load(System.Byte[],System.Byte[])");
+        var il = loadAssembly.Body.GetILProcessor();
+        il.InsertBefore(load, Instruction.Create(OpCodes.Ldtoken, settings.FieldType));
+        il.InsertBefore(load, Instruction.Create(OpCodes.Call,
+            module.ImportReference(typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!)));
+        load.Operand = module.ImportReference(typeof(LegacyModAssemblyLoader).GetMethod(nameof(LegacyModAssemblyLoader.Load))!);
     }
 
     private static void PatchLegacyWebLinks(ModuleDefinition module)
