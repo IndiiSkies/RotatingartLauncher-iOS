@@ -76,6 +76,7 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
         PatchLegacyTextureDispatch(module);
         PatchLegacyArchiveReads(module);
+        PatchLegacyWebLinks(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
         // The desktop exception lives in WindowsBase. Localization only needs the format-error category.
@@ -332,6 +333,19 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, upload),
             Instruction.Create(OpCodes.Newobj, constructor), Instruction.Create(OpCodes.Call, load),
             Instruction.Create(OpCodes.Ret));
+    }
+
+    private static void PatchLegacyWebLinks(ModuleDefinition module)
+    {
+        var drawMenu = module.GetType("Terraria.Main").Methods.Single(method => method.Name == "DrawMenu");
+        var start = drawMenu.Body.Instructions.Single(instruction => instruction.OpCode == OpCodes.Call &&
+            instruction.Operand is MethodReference method &&
+            method.FullName == "System.Diagnostics.Process System.Diagnostics.Process::Start(System.String)");
+        if (start.Next.OpCode != OpCodes.Pop)
+            throw new InvalidOperationException("Unexpected return value use in the Legacy menu link.");
+
+        start.Operand = module.ImportReference(typeof(LegacyPlatform).GetMethod(nameof(LegacyPlatform.OpenWebLink))!);
+        start.Next.OpCode = OpCodes.Nop;
     }
 
     private static void PatchLegacyArchiveReads(ModuleDefinition module)
