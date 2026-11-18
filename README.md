@@ -107,6 +107,8 @@ Import the prepared folder in the launcher. Use **Files → On My iPhone → tMo
 
 For an existing iOS Legacy installation, close the launcher and copy `FNA.dll`, `LegacyTextureStreaming.dll`, and `tModLoader.Legacy.exe` from the same prepared output into the existing Legacy folder under **Games**. Copy both DLLs before replacing the executable. Player, world, and mod data live in the separate `tModLoader-1.3` folder beside **Games**.
 
+For Fargo’s Mutant Mod v2.4.2, prepare the original Legacy archive with `dotnet run --project scripts/prepare-tmodloader -c Release -- --fargo-legacy <original Fargowiltas.tmod> <new Fargowiltas.tmod>`. Use the patched archive with the current Legacy loader. The loader runs Fargo’s content-loading steps directly.
+
 ### Managed Legacy hooks
 
 Append `--on-hooks scripts/legacy-mods/managed-hooks.txt` to the Legacy preparation command for the tested Calamity and Thorium hook set. To provide a custom hook set, pass its manifest to `--on-hooks`. Put one event per line in the manifest, for example `On.Terraria.Item::AffixName`. For overloaded methods, use the event name from `TerrariaHooks.dll`, including its overload suffix. Lines beginning with `#` are comments.

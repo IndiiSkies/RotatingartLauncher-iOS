@@ -15,6 +15,18 @@ public static class LegacyModAssemblyLoader
         return context.LoadFromStream(assemblyStream, symbolStream);
     }
 
+    public static bool ApplyFargoLoadOrder(Array mods, object? mod)
+    {
+        if (mod?.GetType().GetField("UseIOSLoadOrder", BindingFlags.Static | BindingFlags.NonPublic) is null)
+            return false;
+        var index = Array.IndexOf(mods, mod);
+        if (index < 0)
+            return false;
+        Array.Copy(mods, index + 1, mods, index, mods.Length - index - 1);
+        mods.SetValue(mod, mods.Length - 1);
+        return true;
+    }
+
     private sealed class ModLoadContext(Assembly gameJson) : AssemblyLoadContext
     {
         protected override Assembly? Load(AssemblyName name) =>

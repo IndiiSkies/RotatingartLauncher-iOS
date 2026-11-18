@@ -78,6 +78,7 @@ internal static partial class DesktopPatches
         PatchArchiveReads(module);
         PatchLegacyWebLinks(module);
         PatchLegacyModAssemblyLoading(module);
+        PatchLegacyFargoLoading(module);
         PatchLegacySoundDecoding(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
