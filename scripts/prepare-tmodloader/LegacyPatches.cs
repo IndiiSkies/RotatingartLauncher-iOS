@@ -75,7 +75,7 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
         PatchLegacyTextureDispatch(module);
-        PatchLegacyArchiveReads(module);
+        PatchArchiveReads(module);
         PatchLegacyWebLinks(module);
         PatchLegacyModAssemblyLoading(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
@@ -365,7 +365,7 @@ internal static partial class DesktopPatches
         start.Next.OpCode = OpCodes.Nop;
     }
 
-    private static void PatchLegacyArchiveReads(ModuleDefinition module)
+    private static void PatchArchiveReads(ModuleDefinition module)
     {
         var archive = module.GetType("Terraria.ModLoader.Core.TmodFile");
         var getStream = archive.Methods.Single(method => method.Name == "GetStream" &&

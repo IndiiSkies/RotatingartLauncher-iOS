@@ -1,5 +1,6 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+using LegacyTextureStreaming;
 
 internal static partial class DesktopPatches
 {
@@ -82,6 +83,27 @@ internal static partial class DesktopPatches
         while (map.Next is { } desktopHook)
             redirects.Body.GetILProcessor().Remove(desktopHook);
         redirects.Body.GetILProcessor().Append(Instruction.Create(OpCodes.Ret));
+        var jsonSettings = mod.GetType("Terraria.ModLoader.Config.ConfigManager").Fields
+            .Single(field => field.Name == "serializerSettings");
+        var setRedirect = (MethodReference)map.Previous.Operand;
+        var redirectIL = redirects.Body.GetILProcessor();
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Dup), Instruction.Create(OpCodes.Ldstr, "Newtonsoft.Json"),
+            Instruction.Create(OpCodes.Ldtoken, jsonSettings.FieldType),
+            Instruction.Create(OpCodes.Call, mod.ImportReference(typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!)),
+            Instruction.Create(OpCodes.Callvirt, mod.ImportReference(typeof(Type).GetProperty(nameof(Type.Assembly))!.GetMethod!)),
+            Instruction.Create(OpCodes.Callvirt, setRedirect)
+        })
+            redirectIL.InsertBefore(map, instruction);
+
+        PatchArchiveReads(mod);
+        PatchModernRawTextures(mod);
+        Rewrite(Get("Terraria.Utils", "OpenToURL"), Instruction.Create(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Call, mod.ImportReference(typeof(LegacyPlatform).GetMethod(nameof(LegacyPlatform.OpenWebLink))!)),
+            Instruction.Create(OpCodes.Ret));
+        var textureHelper = typeof(RawTextureLoader).Assembly.Location;
+        File.Copy(textureHelper, Path.Combine(output, Path.GetFileName(textureHelper)));
 
         // Keep the upstream override checks and omit only the eager JIT request.
         var prepareMethod = Get("Terraria.ModLoader.Core.AssemblyManager", "ForceJITOnMethod");
@@ -143,6 +165,29 @@ internal static partial class DesktopPatches
             .Single(m => m.Name == "GetAppSetting");
         Rewrite(readDesktopSettings, Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ret));
         Write(logger, Path.Combine(output, "log4net.dll"));
+    }
+
+    private static void PatchModernRawTextures(ModuleDefinition module)
+    {
+        var reader = module.GetType("Terraria.ModLoader.Assets.RawImgReader");
+        var state = reader.NestedTypes.Single(type => type.Name.StartsWith("<FromStream>", StringComparison.Ordinal));
+        var moveNext = state.Methods.Single(method => method.Name == "MoveNext");
+        Instruction At(int offset) => moveNext.Body.Instructions.Single(instruction => instruction.Offset == offset);
+        var texture = ((MethodReference)At(0xbc).Operand).DeclaringType;
+        var load = new GenericInstanceMethod(module.ImportReference(
+            typeof(RawTextureLoader).GetMethod(nameof(RawTextureLoader.LoadOnGraphicsThread))!));
+        load.GenericArguments.Add(texture);
+        var stream = (FieldReference)At(0x34).Operand;
+        // Keep ReLogic's main-thread await and exception reporting. Read from the
+        // live entry on that thread so only one batch is held across each upload.
+        foreach (var instruction in moveNext.Body.Instructions.Where(i =>
+                     (i.Offset >= 0x32 && i.Offset < 0x4f) || (i.Offset >= 0xb0 && i.Offset < 0xcd)))
+            Nop(instruction);
+        At(0xb0).OpCode = OpCodes.Ldarg_0;
+        At(0xb1).OpCode = OpCodes.Ldfld;
+        At(0xb1).Operand = stream;
+        At(0xb6).OpCode = OpCodes.Call;
+        At(0xb6).Operand = load;
     }
 
     private static void FitWorldMapTargets(ModuleDefinition module)

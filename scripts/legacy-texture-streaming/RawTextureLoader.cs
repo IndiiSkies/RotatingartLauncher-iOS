@@ -11,7 +11,18 @@ public static class RawTextureLoader
     // Finish reading it on the mod worker and wait for each graphics upload
     // before reusing the buffer.
     public static Task<TTexture> Load<TTexture>(object device, BinaryReader reader,
-        Func<Func<TTexture>, Task<TTexture>> onGraphicsThread) where TTexture : class, IDisposable
+        Func<Func<TTexture>, Task<TTexture>> onGraphicsThread) where TTexture : class, IDisposable =>
+        Task.FromResult(ReadBatches<TTexture>(device, reader, upload => onGraphicsThread(upload).GetAwaiter().GetResult()));
+
+    public static TTexture LoadOnGraphicsThread<TTexture>(object device, Stream stream)
+        where TTexture : class, IDisposable
+    {
+        using var reader = new BinaryReader(stream);
+        return ReadBatches<TTexture>(device, reader, upload => upload());
+    }
+
+    private static TTexture ReadBatches<TTexture>(object device, BinaryReader reader,
+        Func<Func<TTexture>, TTexture> onGraphicsThread) where TTexture : class, IDisposable
     {
         var version = reader.ReadInt32();
         if (version != 1)
@@ -40,9 +51,9 @@ public static class RawTextureLoader
                     texture ??= TextureApi<TTexture>.Create(device, width, height);
                     TextureApi<TTexture>.Upload(texture, width, top, rows, pixels, byteCount);
                     return texture;
-                }).GetAwaiter().GetResult();
+                });
             }
-            return Task.FromResult(texture!);
+            return texture!;
         }
         catch
         {
@@ -52,7 +63,7 @@ public static class RawTextureLoader
                 {
                     failedTexture.Dispose();
                     return failedTexture;
-                }).GetAwaiter().GetResult();
+                });
             }
             throw;
         }
