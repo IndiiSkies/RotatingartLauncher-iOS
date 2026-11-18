@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.IO.Compression;
 using System.Text;
 using LegacyTextureStreaming;
 using Mono.Cecil;
@@ -78,6 +77,7 @@ internal static partial class DesktopPatches
         PatchArchiveReads(module);
         PatchLegacyWebLinks(module);
         PatchLegacyModAssemblyLoading(module);
+        PatchLegacySoundDecoding(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
         // The desktop exception lives in WindowsBase. Localization only needs the format-error category.
@@ -336,6 +336,36 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ret));
     }
 
+    private static void PatchLegacySoundDecoding(ModuleDefinition module)
+    {
+        var load = module.GetType("Terraria.ModLoader.Mod").Methods.Single(method => method.Name == "LoadSound");
+        Instruction At(int offset) => load.Body.Instructions.Single(instruction => instruction.Offset == offset);
+        var totalSamples = (MethodReference)At(0x97).Operand;
+        var channels = (MethodReference)At(0xa0).Operand;
+        var read = (MethodReference)At(0xc4).Operand;
+        var store = (VariableDefinition)At(0xad).Operand;
+        var callbackType = module.ImportReference(typeof(Func<float[], int, int, int>));
+        var callback = new MethodReference(".ctor", module.TypeSystem.Void, callbackType) { HasThis = true };
+        callback.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object));
+        callback.Parameters.Add(new ParameterDefinition(module.TypeSystem.IntPtr));
+        var decode = module.ImportReference(typeof(LegacyAudio).GetMethod(nameof(LegacyAudio.DecodeVorbis))!);
+
+        var start = At(0x96);
+        var end = At(0xd3);
+        var il = load.Body.GetILProcessor();
+        for (var instruction = start; instruction != end; instruction = instruction.Next)
+            Nop(instruction);
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Ldloc_3), Instruction.Create(OpCodes.Callvirt, totalSamples),
+            Instruction.Create(OpCodes.Ldloc_3), Instruction.Create(OpCodes.Callvirt, channels),
+            Instruction.Create(OpCodes.Ldloc_3), Instruction.Create(OpCodes.Ldftn, read),
+            Instruction.Create(OpCodes.Newobj, callback), Instruction.Create(OpCodes.Call, decode),
+            Instruction.Create(OpCodes.Stloc, store)
+        })
+            il.InsertBefore(end, instruction);
+    }
+
     private static void PatchLegacyModAssemblyLoading(ModuleDefinition module)
     {
         var settings = module.GetType("Terraria.ModLoader.Config.ConfigManager").Fields
@@ -373,8 +403,8 @@ internal static partial class DesktopPatches
         var inflate = getStream.Body.Instructions.Single(instruction =>
             instruction.OpCode == OpCodes.Newobj && instruction.Operand is MethodReference constructor &&
             constructor.DeclaringType.FullName == "Ionic.Zlib.DeflateStream");
-        inflate.Previous.OpCode = OpCodes.Ldc_I4_0; // CompressionMode.Decompress
-        inflate.Operand = module.ImportReference(typeof(DeflateStream).GetConstructor([typeof(Stream), typeof(CompressionMode)])!);
+        Nop(inflate.Previous);
+        inflate.Operand = module.ImportReference(typeof(ArchiveInflateStream).GetConstructor([typeof(Stream)])!);
 
         // Keep the normal cache for custom mod data. The active mod already holds
         // its archive open and assembly/debug entries are available from disk.

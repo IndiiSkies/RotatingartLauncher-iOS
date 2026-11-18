@@ -52,6 +52,34 @@ if(NOT metal_source MATCHES "RAL_LogMetalAllocation")
     uniformBuffer = SDL_calloc]=] metal_source "${metal_source}")
     file(WRITE "${sdl_metal}" "${metal_source}")
 endif()
+# A15 and newer can store eligible sampled textures at reduced precision.
+# Keep render targets and small sprites on the normal Metal path.
+file(READ "${sdl_metal}" metal_source)
+if(NOT metal_source MATCHES "RAL_COMPRESS_TEXTURES")
+    set(texture_creation "    texture = [renderer->device newTextureWithDescriptor:textureDescriptor];")
+    string(FIND "${metal_source}" "${texture_creation}" texture_creation_index)
+    if(texture_creation_index EQUAL -1)
+        message(FATAL_ERROR "SDL Metal texture creation changed")
+    endif()
+    string(REPLACE "${texture_creation}" [=[#if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
+    if (SDL_GetHintBoolean("RAL_COMPRESS_TEXTURES", false) &&
+        createinfo->type == SDL_GPU_TEXTURETYPE_2D &&
+        createinfo->usage == SDL_GPU_TEXTUREUSAGE_SAMPLER &&
+        textureDescriptor.pixelFormat == MTLPixelFormatRGBA8Unorm &&
+        (Uint64)createinfo->width * createinfo->height >= 16384 &&
+        [renderer->device supportsFamily:MTLGPUFamilyApple8]) {
+        textureDescriptor.compressionType = MTLTextureCompressionTypeLossy;
+    }
+#endif
+    texture = [renderer->device newTextureWithDescriptor:textureDescriptor];
+#if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
+    if (!texture && textureDescriptor.compressionType == MTLTextureCompressionTypeLossy) {
+        textureDescriptor.compressionType = MTLTextureCompressionTypeLossless;
+        texture = [renderer->device newTextureWithDescriptor:textureDescriptor];
+    }
+#endif]=] metal_source "${metal_source}")
+    file(WRITE "${sdl_metal}" "${metal_source}")
+endif()
 # FNA finds Content relative to SDL_GetBasePath on iOS. Let the app select
 # the imported game's directory for the session, even after SDL caches its own path.
 set(sdl_filesystem "${sdl3_SOURCE_DIR}/src/filesystem/SDL_filesystem.c")

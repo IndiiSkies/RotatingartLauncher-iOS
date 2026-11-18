@@ -6,23 +6,32 @@ namespace LegacyTextureStreaming;
 public static class RawTextureLoader
 {
     private const int UploadBudget = 512 * 1024;
+    private const int QueuedUploadBudget = 128 * 1024;
+    private static readonly SemaphoreSlim SmallUploadSlots = new(16);
 
     // LoadTexture closes the archive entry as soon as this method returns.
-    // Finish reading it on the mod worker and wait for each graphics upload
-    // before reusing the buffer.
+    // Read small sprites before returning and bound the pending uploads. Larger
+    // images reuse a single buffer after each graphics upload completes.
     public static Task<TTexture> Load<TTexture>(object device, BinaryReader reader,
-        Func<Func<TTexture>, Task<TTexture>> onGraphicsThread) where TTexture : class, IDisposable =>
-        Task.FromResult(ReadBatches<TTexture>(device, reader, upload => onGraphicsThread(upload).GetAwaiter().GetResult()));
+        Func<Func<TTexture>, Task<TTexture>> onGraphicsThread) where TTexture : class, IDisposable
+    {
+        var (width, height) = ReadHeader(reader);
+        if (width * height * 4 <= QueuedUploadBudget && SmallUploadSlots.Wait(0))
+            return QueueSmallTexture(device, reader.BaseStream, width, height, onGraphicsThread);
+
+        return Task.FromResult(ReadBatches<TTexture>(device, reader.BaseStream, width, height,
+            upload => onGraphicsThread(upload).GetAwaiter().GetResult()));
+    }
 
     public static TTexture LoadOnGraphicsThread<TTexture>(object device, Stream stream)
         where TTexture : class, IDisposable
     {
         using var reader = new BinaryReader(stream);
-        return ReadBatches<TTexture>(device, reader, upload => upload());
+        var (width, height) = ReadHeader(reader);
+        return ReadBatches<TTexture>(device, stream, width, height, upload => upload());
     }
 
-    private static TTexture ReadBatches<TTexture>(object device, BinaryReader reader,
-        Func<Func<TTexture>, TTexture> onGraphicsThread) where TTexture : class, IDisposable
+    private static (int Width, int Height) ReadHeader(BinaryReader reader)
     {
         var version = reader.ReadInt32();
         if (version != 1)
@@ -34,6 +43,44 @@ public static class RawTextureLoader
             (long)width * height > int.MaxValue / 4)
             throw new InvalidDataException($"Invalid RawImg dimensions: {width} x {height}");
 
+        return (width, height);
+    }
+
+    private static async Task<TTexture> QueueSmallTexture<TTexture>(object device, Stream stream,
+        int width, int height, Func<Func<TTexture>, Task<TTexture>> onGraphicsThread) where TTexture : class, IDisposable
+    {
+        var length = width * height * 4;
+        byte[]? pixels = null;
+        try
+        {
+            pixels = ArrayPool<byte>.Shared.Rent(length);
+            stream.ReadExactly(pixels, 0, length);
+            return await onGraphicsThread(() =>
+            {
+                var texture = TextureApi<TTexture>.Create(device, width, height);
+                try
+                {
+                    TextureApi<TTexture>.Upload(texture, width, 0, height, pixels, length);
+                    return texture;
+                }
+                catch
+                {
+                    texture.Dispose();
+                    throw;
+                }
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (pixels is not null)
+                ArrayPool<byte>.Shared.Return(pixels);
+            SmallUploadSlots.Release();
+        }
+    }
+
+    private static TTexture ReadBatches<TTexture>(object device, Stream stream, int width, int height,
+        Func<Func<TTexture>, TTexture> onGraphicsThread) where TTexture : class, IDisposable
+    {
         var rowBytes = width * 4;
         var batchRows = Math.Min(height, UploadBudget / rowBytes);
         var pixels = ArrayPool<byte>.Shared.Rent(rowBytes * batchRows);
@@ -44,7 +91,7 @@ public static class RawTextureLoader
             {
                 var rows = Math.Min(batchRows, height - y);
                 var byteCount = rowBytes * rows;
-                reader.BaseStream.ReadExactly(pixels, 0, byteCount);
+                stream.ReadExactly(pixels, 0, byteCount);
                 var top = y;
                 texture = onGraphicsThread(() =>
                 {

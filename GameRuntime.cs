@@ -46,6 +46,14 @@ internal static class GameRuntime
         var useMetal = (terrariaImage is not null || tModLoader) && profile.Get("Renderer") != "OpenGL ES" &&
             SdlInput.MetalAvailable();
         var preferPerformance = tModLoader && profile.Get("Performance", "On") != "Off";
+        var limitedMemory = NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
+        var compressTextures = useMetal && tModLoader && (profile.Get("TextureMemory", "Automatic") switch
+        {
+            "Compress" => true,
+            "Automatic" => limitedMemory,
+            _ => false
+        });
+        SetHint("RAL_COMPRESS_TEXTURES", compressTextures ? "1" : "0");
         var renderPercent = terrariaImage is null && !tModLoader ? 100 : profile.Get("RenderScale") switch
         {
             "50%" => 50,
