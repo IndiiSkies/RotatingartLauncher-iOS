@@ -107,6 +107,12 @@ Import the prepared folder in the launcher. Use **Files → On My iPhone → tMo
 
 For an existing iOS Legacy installation, close the launcher and copy `LegacyTextureStreaming.dll` and `tModLoader.Legacy.exe` from the prepared output into the existing Legacy folder under **Games**. Copy the DLL first, then replace the executable. Player, world, and mod data live in the separate `tModLoader-1.3` folder beside **Games**.
 
+### Managed Legacy hooks
+
+Append `--on-hooks /path/to/hooks.txt` to the Legacy preparation command to enable selected HookGen `On.*` events for any compatible mod. Put one event per line in the manifest, for example `On.Terraria.Item::AffixName`. For overloaded methods, use the event name from `TerrariaHooks.dll`, including its overload suffix. Lines beginning with `#` are comments.
+
+The game executes these hooks as managed delegates and supplies the original method through the usual `orig` parameter. Copy the prepared `TerrariaHooks.dll` together with `LegacyTextureStreaming.dll` and `tModLoader.Legacy.exe` when updating an existing folder. `IL.*` edits and direct MonoMod detours remain unsupported.
+
 The two local diagnostic mods are available in `dist/tModLoader-1.3-Mods`. **RAL Smoke Test** logs its load and setup callbacks. **RAL Runtime Hook Test** deliberately requests a runtime detour to exercise the loader's error handling. To rebuild them with Mono's C# compiler and Python 3, run:
 
 ```sh

@@ -7,7 +7,7 @@ using RotatingArtLauncher;
 
 internal static partial class DesktopPatches
 {
-    public static void PrepareLegacy(string source, string vanilla, string output)
+    public static void PrepareLegacy(string source, string vanilla, string output, string[]? onHooks = null)
     {
         source = Path.GetFullPath(source);
         vanilla = Path.GetFullPath(vanilla);
@@ -31,7 +31,7 @@ internal static partial class DesktopPatches
         {
             CopyContent(Path.Combine(vanilla, "Content"), Path.Combine(staging, "Content"));
             CopyContent(Path.Combine(source, "Content"), Path.Combine(staging, "Content"));
-            PatchLegacy(loader, Path.Combine(vanilla, "FNA.dll"), staging);
+            PatchLegacy(loader, Path.Combine(vanilla, "FNA.dll"), staging, onHooks);
             var textureHelper = typeof(RawTextureLoader).Assembly.Location;
             File.Copy(textureHelper, Path.Combine(staging, Path.GetFileName(textureHelper)));
             File.WriteAllText(Path.Combine(staging, TModLoaderCompatibility.ProfileFile), TModLoaderCompatibility.LegacyProfile);
@@ -55,7 +55,7 @@ internal static partial class DesktopPatches
         }
     }
 
-    private static void PatchLegacy(string source, string fna, string output)
+    private static void PatchLegacy(string source, string fna, string output, string[]? onHooks)
     {
         using var resolver = new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(Path.GetDirectoryName(source)!);
@@ -190,6 +190,9 @@ internal static partial class DesktopPatches
             using var file = File.Create(Path.Combine(output, resource.Name));
             stream.CopyTo(file);
         }
+        if (onHooks is not null)
+            PatchManagedOnHooks(module, output, onHooks);
+
         var jsonPath = Path.Combine(output, "Newtonsoft.Json.dll");
         using (var json = AssemblyDefinition.ReadAssembly(jsonPath, new ReaderParameters { InMemory = true }))
         {

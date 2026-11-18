@@ -11,7 +11,7 @@ internal static class LegacyCalamityPatch
 
     private sealed record Entry(string Name, int Length, byte[] Data);
 
-    public static void Apply(string source, string output)
+    public static void Apply(string source, string output, bool keepOnHooks = false)
     {
         using var input = File.OpenRead(source);
         if (Convert.ToHexString(SHA256.HashData(input)) != ArchiveHash)
@@ -33,7 +33,7 @@ internal static class LegacyCalamityPatch
             if (header.Name is "CalamityMod.FNA.pdb" or "CalamityMod.FNA.dll.mdb")
                 continue;
             entries.Add(header.Name == FnaAssembly
-                ? RewriteAssembly(data, header.Length)
+                ? RewriteAssembly(data, header.Length, keepOnHooks)
                 : new Entry(header.Name, header.Length, data));
         }
 
@@ -63,7 +63,7 @@ internal static class LegacyCalamityPatch
         destination.Write(body);
     }
 
-    private static Entry RewriteAssembly(byte[] data, int length)
+    private static Entry RewriteAssembly(byte[] data, int length, bool keepOnHooks)
     {
         using var packed = new MemoryStream(data, writable: false);
         using var decoded = new MemoryStream(length);
@@ -86,9 +86,9 @@ internal static class LegacyCalamityPatch
             var registrations = method.Body.Instructions.Where(instruction =>
                 instruction.OpCode == OpCodes.Call && instruction.Operand is MethodReference target &&
                 target.Name.StartsWith(prefix, StringComparison.Ordinal) &&
-                (target.DeclaringType.FullName.StartsWith("On.Terraria.", StringComparison.Ordinal) ||
+                ((!keepOnHooks && target.DeclaringType.FullName.StartsWith("On.Terraria.", StringComparison.Ordinal)) ||
                  target.DeclaringType.FullName.StartsWith("IL.Terraria.", StringComparison.Ordinal))).ToArray();
-            if (registrations.Length != 49)
+            if (registrations.Length != (keepOnHooks ? 34 : 49))
                 throw new InvalidDataException($"Unexpected Calamity hook count in {name}.");
 
             foreach (var registration in registrations)
