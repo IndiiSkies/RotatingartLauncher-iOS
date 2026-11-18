@@ -13,6 +13,12 @@ if (args is ["--calamity-legacy-skip-il-hooks", var calamitySource, var calamity
     return 0;
 }
 
+if (args is ["--calamity-legacy-skip-il-hooks", var mobileSource, var mobileOutput, "--optimize-boss-effects"])
+{
+    LegacyCalamityPatch.Apply(mobileSource, mobileOutput, keepOnHooks: true, optimizeBossEffects: true);
+    return 0;
+}
+
 if (args is ["--legacy", var legacySource, var terrariaResources, var legacyOutput])
 {
     DesktopPatches.PrepareLegacy(legacySource, terrariaResources, legacyOutput);
@@ -30,7 +36,7 @@ if (args.Length != 3)
     Console.Error.WriteLine("Usage: PrepareTModLoader <Steam tModLoader folder> <Terraria Contents/Resources> <new output folder>");
     Console.Error.WriteLine("       PrepareTModLoader --legacy <v0.11.8.11 Contents/MacOS> <Terraria Contents/Resources> <new output folder> [--on-hooks <manifest>]");
     Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-no-hooks <original CalamityMod.tmod> <new CalamityMod.tmod>");
-    Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-skip-il-hooks <original CalamityMod.tmod> <new CalamityMod.tmod>");
+    Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-skip-il-hooks <original CalamityMod.tmod> <new CalamityMod.tmod> [--optimize-boss-effects]");
     return 2;
 }
 

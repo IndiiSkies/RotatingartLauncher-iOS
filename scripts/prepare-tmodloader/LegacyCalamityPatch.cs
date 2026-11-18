@@ -11,7 +11,7 @@ internal static class LegacyCalamityPatch
 
     private sealed record Entry(string Name, int Length, byte[] Data);
 
-    public static void Apply(string source, string output, bool keepOnHooks = false)
+    public static void Apply(string source, string output, bool keepOnHooks = false, bool optimizeBossEffects = false)
     {
         using var input = File.OpenRead(source);
         if (Convert.ToHexString(SHA256.HashData(input)) != ArchiveHash)
@@ -33,7 +33,7 @@ internal static class LegacyCalamityPatch
             if (header.Name is "CalamityMod.FNA.pdb" or "CalamityMod.FNA.dll.mdb")
                 continue;
             entries.Add(header.Name == FnaAssembly
-                ? RewriteAssembly(data, header.Length, keepOnHooks)
+                ? RewriteAssembly(data, header.Length, keepOnHooks, optimizeBossEffects)
                 : new Entry(header.Name, header.Length, data));
         }
 
@@ -63,7 +63,7 @@ internal static class LegacyCalamityPatch
         destination.Write(body);
     }
 
-    private static Entry RewriteAssembly(byte[] data, int length, bool keepOnHooks)
+    private static Entry RewriteAssembly(byte[] data, int length, bool keepOnHooks, bool optimizeBossEffects)
     {
         using var packed = new MemoryStream(data, writable: false);
         using var decoded = new MemoryStream(length);
@@ -107,6 +107,9 @@ internal static class LegacyCalamityPatch
             }
         }
 
+        if (optimizeBossEffects)
+            OptimizeSupremeCalamitasSky(assembly.MainModule);
+
         using var image = new MemoryStream(length);
         assembly.Write(image);
         image.Position = 0;
@@ -114,5 +117,45 @@ internal static class LegacyCalamityPatch
         using (var deflate = new DeflateStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
             image.CopyTo(deflate);
         return new Entry(FnaAssembly, checked((int)image.Length), compressed.ToArray());
+    }
+
+    private static void OptimizeSupremeCalamitasSky(ModuleDefinition module)
+    {
+        var sky = module.GetType("CalamityMod.Skies.SCalSky");
+        var draw = sky.Methods.Single(method => method.Name == "Draw");
+        var drawBody = draw.Body.Instructions;
+        var cinderTexture = drawBody.Single(instruction => instruction.OpCode == OpCodes.Ldstr &&
+            (string)instruction.Operand == "CalamityMod/ExtraTextures/CalamitasCinder");
+        var skipTint = drawBody.Where(instruction => instruction.Operand == cinderTexture).ToArray();
+        if (skipTint.Length != 2 || drawBody.Last().OpCode != OpCodes.Ret)
+            throw new InvalidDataException("Unexpected Supreme Calamitas sky draw instructions.");
+
+        // Draw screen-space cinders in the same depth pass as the tint.
+        skipTint[0].OpCode = OpCodes.Blt_Un;
+        skipTint[1].OpCode = OpCodes.Bge_Un;
+        foreach (var branch in skipTint)
+            branch.Operand = drawBody.Last();
+
+        var update = sky.Methods.Single(method => method.Name == "Update");
+        var speed = sky.Methods.Single(method => method.Name == "get_CinderSpeed");
+        var speedCalls = update.Body.Instructions.Where(instruction => instruction.Operand == speed).ToArray();
+        var initializeLoop = update.Body.Instructions.Single(instruction => instruction.Offset == 0x0112);
+        if (speed.HasThis || speedCalls.Length != 2 || initializeLoop.OpCode != OpCodes.Ldc_I4_0)
+            throw new InvalidDataException("Unexpected Supreme Calamitas sky update instructions.");
+
+        // Speed depends on boss state and scans NPC slots. Evaluate it once per sky update.
+        var cinderSpeed = new VariableDefinition(module.TypeSystem.Single);
+        update.Body.Variables.Add(cinderSpeed);
+        var il = update.Body.GetILProcessor();
+        initializeLoop.OpCode = OpCodes.Call;
+        initializeLoop.Operand = speed;
+        var saveSpeed = Instruction.Create(OpCodes.Stloc, cinderSpeed);
+        il.InsertAfter(initializeLoop, saveSpeed);
+        il.InsertAfter(saveSpeed, Instruction.Create(OpCodes.Ldc_I4_0));
+        foreach (var call in speedCalls)
+        {
+            call.OpCode = OpCodes.Ldloc;
+            call.Operand = cinderSpeed;
+        }
     }
 }
