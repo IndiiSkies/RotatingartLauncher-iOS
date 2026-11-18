@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--calamity-legacy-no-hooks", var modSource, var modOutput])
+{
+    LegacyCalamityPatch.Apply(modSource, modOutput);
+    return 0;
+}
+
 if (args is ["--legacy", var legacySource, var terrariaResources, var legacyOutput])
 {
     DesktopPatches.PrepareLegacy(legacySource, terrariaResources, legacyOutput);
@@ -11,6 +17,7 @@ if (args.Length != 3)
 {
     Console.Error.WriteLine("Usage: PrepareTModLoader <Steam tModLoader folder> <Terraria Contents/Resources> <new output folder>");
     Console.Error.WriteLine("       PrepareTModLoader --legacy <v0.11.8.11 Contents/MacOS> <Terraria Contents/Resources> <new output folder>");
+    Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-no-hooks <original CalamityMod.tmod> <new CalamityMod.tmod>");
     return 2;
 }
 
