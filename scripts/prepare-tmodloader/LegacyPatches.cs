@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using System.IO.Compression;
 using System.Text;
+using LegacyTextureStreaming;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using RotatingArtLauncher;
@@ -31,6 +33,8 @@ internal static partial class DesktopPatches
             CopyContent(Path.Combine(vanilla, "Content"), Path.Combine(staging, "Content"));
             CopyContent(Path.Combine(source, "Content"), Path.Combine(staging, "Content"));
             PatchLegacy(loader, Path.Combine(vanilla, "FNA.dll"), staging);
+            var textureHelper = typeof(RawTextureLoader).Assembly.Location;
+            File.Copy(textureHelper, Path.Combine(staging, Path.GetFileName(textureHelper)));
             File.WriteAllText(Path.Combine(staging, TModLoaderCompatibility.ProfileFile), TModLoaderCompatibility.LegacyProfile);
             Directory.Move(staging, output);
         }
@@ -71,6 +75,7 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
         PatchLegacyTextureDispatch(module);
+        PatchLegacyArchiveReads(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
         // The desktop exception lives in WindowsBase. Localization only needs the format-error category.
@@ -306,6 +311,72 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Callvirt, taskGetter), Instruction.Create(OpCodes.Ret)
         })
             il.Append(instruction);
+
+        var rawTexture = module.GetType("Terraria.ModLoader.IO.ImageIO").Methods
+            .Single(method => method.Name == "RawToTexture2DAsync");
+        var textureType = ((GenericInstanceType)rawTexture.ReturnType).GenericArguments[0];
+        var upload = new GenericInstanceMethod(dispatch);
+        upload.GenericArguments.Add(textureType);
+        var load = new GenericInstanceMethod(module.ImportReference(typeof(RawTextureLoader).GetMethod(nameof(RawTextureLoader.Load))!));
+        load.GenericArguments.Add(textureType);
+        var dispatchDelegate = new GenericInstanceType(module.ImportReference(typeof(Func<,>)));
+        var textureCallback = new GenericInstanceType(module.ImportReference(typeof(Func<>)));
+        textureCallback.GenericArguments.Add(textureType);
+        dispatchDelegate.GenericArguments.Add(textureCallback);
+        dispatchDelegate.GenericArguments.Add(rawTexture.ReturnType);
+        var constructor = new MethodReference(".ctor", module.TypeSystem.Void, dispatchDelegate) { HasThis = true };
+        constructor.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object));
+        constructor.Parameters.Add(new ParameterDefinition(module.TypeSystem.IntPtr));
+        Rewrite(rawTexture,
+            Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldarg_1),
+            Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, upload),
+            Instruction.Create(OpCodes.Newobj, constructor), Instruction.Create(OpCodes.Call, load),
+            Instruction.Create(OpCodes.Ret));
+    }
+
+    private static void PatchLegacyArchiveReads(ModuleDefinition module)
+    {
+        var archive = module.GetType("Terraria.ModLoader.Core.TmodFile");
+        var getStream = archive.Methods.Single(method => method.Name == "GetStream" &&
+            method.Parameters[0].ParameterType.Name == "FileEntry");
+        var inflate = getStream.Body.Instructions.Single(instruction =>
+            instruction.OpCode == OpCodes.Newobj && instruction.Operand is MethodReference constructor &&
+            constructor.DeclaringType.FullName == "Ionic.Zlib.DeflateStream");
+        inflate.Previous.OpCode = OpCodes.Ldc_I4_0; // CompressionMode.Decompress
+        inflate.Operand = module.ImportReference(typeof(DeflateStream).GetConstructor([typeof(Stream), typeof(CompressionMode)])!);
+
+        // Keep the normal cache for custom mod data. The active mod already holds
+        // its archive open and assembly/debug entries are available from disk.
+        var cache = archive.Methods.Single(method => method.Name == "CacheFiles");
+        var read = cache.Body.Instructions.Single(instruction =>
+            instruction.Operand is MethodReference method && method.Name == "ReadBytes");
+        var shouldRead = read.Previous.Previous.Previous.Previous;
+        var skip = cache.Body.Instructions.Single(instruction => instruction.Offset == 0x4a);
+        var getName = (MethodReference)cache.Body.Instructions.Single(instruction => instruction.Offset == 0x3e).Operand;
+        var endsWith = module.ImportReference(typeof(string).GetMethod(nameof(string.EndsWith), [typeof(string), typeof(StringComparison)])!);
+        var il = cache.Body.GetILProcessor();
+        var filter = Instruction.Create(OpCodes.Ldloc_2);
+        foreach (var branch in cache.Body.Instructions.Where(instruction => instruction.Operand == shouldRead).ToArray())
+            branch.Operand = filter;
+        il.InsertBefore(shouldRead, filter);
+        foreach (var instruction in new[]
+        {
+            Instruction.Create(OpCodes.Callvirt, getName), Instruction.Create(OpCodes.Ldstr, ".dll"),
+            Instruction.Create(OpCodes.Ldc_I4, (int)StringComparison.OrdinalIgnoreCase),
+            Instruction.Create(OpCodes.Callvirt, endsWith), Instruction.Create(OpCodes.Brtrue, skip),
+            Instruction.Create(OpCodes.Ldloc_2), Instruction.Create(OpCodes.Callvirt, getName),
+            Instruction.Create(OpCodes.Ldstr, ".pdb"), Instruction.Create(OpCodes.Ldc_I4, (int)StringComparison.OrdinalIgnoreCase),
+            Instruction.Create(OpCodes.Callvirt, endsWith), Instruction.Create(OpCodes.Brtrue, skip)
+        })
+            il.InsertBefore(shouldRead, instruction);
+        // The added instructions can move original short branches out of range.
+        foreach (var instruction in cache.Body.Instructions)
+        {
+            if (instruction.OpCode == OpCodes.Br_S) instruction.OpCode = OpCodes.Br;
+            if (instruction.OpCode == OpCodes.Brfalse_S) instruction.OpCode = OpCodes.Brfalse;
+            if (instruction.OpCode == OpCodes.Bgt_S) instruction.OpCode = OpCodes.Bgt;
+            if (instruction.OpCode == OpCodes.Blt_S) instruction.OpCode = OpCodes.Blt;
+        }
     }
 
     private static void LogLegacyAudioFailure(MethodDefinition method, int offset, MethodReference getLogger,

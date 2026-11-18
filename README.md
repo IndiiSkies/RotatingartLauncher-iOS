@@ -105,6 +105,8 @@ dotnet run --project scripts/prepare-tmodloader -c Release -- --legacy \
 
 Import the prepared folder in the launcher. Use **Files → On My iPhone → tModLoader Preview → tModLoader-1.3** for legacy saves, settings, and mods. Place legacy `.tmod` files in `Mods` or use **Import Mods** in the launcher. Enable them in the game's **Mods** menu.
 
+For an existing iOS Legacy installation, close the launcher and copy `LegacyTextureStreaming.dll` and `tModLoader.Legacy.exe` from the prepared output into the existing Legacy folder under **Games**. Copy the DLL first, then replace the executable. Player, world, and mod data live in the separate `tModLoader-1.3` folder beside **Games**.
+
 The two local diagnostic mods are available in `dist/tModLoader-1.3-Mods`. **RAL Smoke Test** logs its load and setup callbacks. **RAL Runtime Hook Test** deliberately requests a runtime detour to exercise the loader's error handling. To rebuild them with Mono's C# compiler and Python 3, run:
 
 ```sh
