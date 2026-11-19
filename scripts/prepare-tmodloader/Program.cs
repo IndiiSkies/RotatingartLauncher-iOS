@@ -37,10 +37,16 @@ if (args is ["--legacy", var hookSource, var hookTerraria, var hookOutput, "--on
     return 0;
 }
 
+if (args is ["--legacy", var profileSource, var profileTerraria, var profileOutput, "--on-hooks", var profileManifest, "--profile-setup"])
+{
+    DesktopPatches.PrepareLegacy(profileSource, profileTerraria, profileOutput, File.ReadAllLines(profileManifest), profileSetup: true);
+    return 0;
+}
+
 if (args.Length != 3)
 {
     Console.Error.WriteLine("Usage: PrepareTModLoader <Steam tModLoader folder> <Terraria Contents/Resources> <new output folder>");
-    Console.Error.WriteLine("       PrepareTModLoader --legacy <v0.11.8.11 Contents/MacOS> <Terraria Contents/Resources> <new output folder> [--on-hooks <manifest>]");
+    Console.Error.WriteLine("       PrepareTModLoader --legacy <v0.11.8.11 Contents/MacOS> <Terraria Contents/Resources> <new output folder> [--on-hooks <manifest> [--profile-setup]]");
     Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-no-hooks <original CalamityMod.tmod> <new CalamityMod.tmod>");
     Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-skip-il-hooks <original CalamityMod.tmod> <new CalamityMod.tmod> [--optimize-boss-effects]");
     Console.Error.WriteLine("       PrepareTModLoader --fargo-legacy <original Fargowiltas.tmod> <new Fargowiltas.tmod>");

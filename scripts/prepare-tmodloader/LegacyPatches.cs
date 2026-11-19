@@ -7,7 +7,7 @@ using RotatingArtLauncher;
 
 internal static partial class DesktopPatches
 {
-    public static void PrepareLegacy(string source, string vanilla, string output, string[]? onHooks = null)
+    public static void PrepareLegacy(string source, string vanilla, string output, string[]? onHooks = null, bool profileSetup = false)
     {
         source = Path.GetFullPath(source);
         vanilla = Path.GetFullPath(vanilla);
@@ -31,7 +31,7 @@ internal static partial class DesktopPatches
         {
             CopyContent(Path.Combine(vanilla, "Content"), Path.Combine(staging, "Content"));
             CopyContent(Path.Combine(source, "Content"), Path.Combine(staging, "Content"));
-            PatchLegacy(loader, Path.Combine(vanilla, "FNA.dll"), staging, onHooks);
+            PatchLegacy(loader, Path.Combine(vanilla, "FNA.dll"), staging, onHooks, profileSetup);
             var textureHelper = typeof(RawTextureLoader).Assembly.Location;
             File.Copy(textureHelper, Path.Combine(staging, Path.GetFileName(textureHelper)));
             File.WriteAllText(Path.Combine(staging, TModLoaderCompatibility.ProfileFile), TModLoaderCompatibility.LegacyProfile);
@@ -55,7 +55,7 @@ internal static partial class DesktopPatches
         }
     }
 
-    private static void PatchLegacy(string source, string fna, string output, string[]? onHooks)
+    private static void PatchLegacy(string source, string fna, string output, string[]? onHooks, bool profileSetup)
     {
         using var resolver = new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(Path.GetDirectoryName(source)!);
@@ -79,6 +79,8 @@ internal static partial class DesktopPatches
         PatchLegacyWebLinks(module);
         PatchLegacyModAssemblyLoading(module);
         PatchLegacyFargoLoading(module);
+        if (profileSetup)
+            PatchLegacySetupMemoryProfile(module);
         PatchLegacySoundDecoding(module);
         Disable("Terraria.ModLoader.Core.LoggingHooks", "Init");
         Disable("Terraria.ModLoader.Core.LogArchiver", "ArchiveLogs");
