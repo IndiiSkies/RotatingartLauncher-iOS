@@ -13,7 +13,7 @@ npm run bridge
 npm start
 ```
 
-`npm test` exercises Steam library parsing, partial-download rejection, game-free archive separation and source preservation; `cargo test --manifest-path sideload/Cargo.toml` tests transfer interruption and existing-game preservation. `npm run test:ui` launches a real Electron renderer and verifies preload access and action gating without logging into accounts. `npm run dist` builds the native signer and an unpacked Electron Mac app; automatic desktop certificate discovery is disabled. Release signing/notarization of the desktop app is a separate deployment step. The packaged helper asks for a separate launcher source checkout; it does not bundle this working tree or any game content.
+`npm test` exercises Steam library parsing, partial-download rejection, game-free archive separation and source preservation; `cargo test --manifest-path sideload/Cargo.toml` tests transfer interruption and existing-game preservation. `npm run test:ui` launches a real Electron renderer and verifies preload access and action gating without logging into accounts. `npm run dist` builds the native signer and an unpacked Electron Mac app; automatic desktop certificate discovery is disabled. Release signing/notarization of the desktop app is a separate deployment step. The packaged helper detects a surrounding launcher checkout when launched from helper/dist, or restores the last valid selected source folder. Otherwise the Build action opens a folder picker. Choose the project root containing RotatingArtLauncher.iOS.csproj and scripts/build-ios.sh; the selection is validated and remembered. Source is never assumed to live inside the helper app bundle. The desktop app does not bundle the checkout or any game content.
 
 ## Actual flow
 

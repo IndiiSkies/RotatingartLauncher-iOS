@@ -19,9 +19,10 @@ async function action(fn) {
   try { return await fn(); }
   catch (e) { $('status').textContent = 'Needs attention'; append(`${e.message}\n`); }
 }
-function paths(state) { $('sourcePath').textContent = state.source; $('steamPath').textContent = state.steamRoot; }
+function paths(state) { $('sourcePath').textContent = state.source || 'Select the launcher source checkout (the folder containing RotatingArtLauncher.iOS.csproj).'; $('steamPath').textContent = state.steamRoot; }
 window.helper.onEvent(({type, value}) => {
   if (type === 'log') append(value);
+  if (type === 'paths') paths(value);
   if (type === 'busy') { busy = value; controls(); }
   if (type === 'transferAvailable') {transferAvailable = value; controls();}
   if (type === 'promptClosed') { $('prompt').close(); $('promptValue').value = ''; }
@@ -46,8 +47,8 @@ $('check').onclick = () => action(async () => {
   $('games').textContent = `Terraria: ${ready ? 'installed' : 'not ready'} · tModLoader downloads from the selected GitHub release.`;
   controls();
 });
-$('sourceFolder').onclick = () => action(async () => {paths(await window.helper.choose('source')); ipaReady = false; controls();});
-$('steamFolder').onclick = () => action(async () => {paths(await window.helper.choose('steam')); ready = false; ipaReady = false; controls();});
+$('sourceFolder').onclick = () => action(async () => {const state=await window.helper.choose('source');paths(state);if(state.changed) ipaReady = false;controls();});
+$('steamFolder').onclick = () => action(async () => {const state=await window.helper.choose('steam');paths(state);if(state.changed) {ready = false;ipaReady = false;}controls();});
 $('build').onclick = () => action(async () => {
   ipaReady = false; transferAvailable = false; controls(); $('reveal').hidden = true; $('status').textContent = 'Building game-free IPA…';
   const file = await window.helper.build($('version').value); ipaReady = true; $('reveal').hidden = false;

@@ -9,8 +9,9 @@ const {installations} = require('./steam.cjs');
 const {buildPersonalIpa} = require('./pipeline.cjs');
 const {VERSIONS, version} = require('./versions.cjs');
 const {restoreBuild, rememberBuild} = require('./build-state.cjs');
+const {isSource, resolveSource} = require('./source.cjs');
 let window, busy = false, controller, bridge, pendingPrompt, build, installedTarget;
-let source = path.resolve(__dirname, '../..');
+let source = '';
 let steamRoot = path.join(os.homedir(), 'Library/Application Support/Steam');
 const page = pathToFileURL(path.join(__dirname, '../ui/index.html')).href;
 const emit = (type, value) => { if (window && !window.isDestroyed()) window.webContents.send('event', {type, value}); };
@@ -62,7 +63,21 @@ function signAndInstall(transferOnly = false) {
     });
   });
 }
+async function chooseSource() {
+  const result = await dialog.showOpenDialog(window, {properties:['openDirectory'],
+    title:'Choose the launcher source folder containing RotatingArtLauncher.iOS.csproj'});
+  if (result.canceled) return false;
+  const selected = await fs.realpath(result.filePaths[0]);
+  if (!await isSource(selected)) throw Error('Choose the launcher project root containing RotatingArtLauncher.iOS.csproj and scripts/build-ios.sh, not the helper app or helper folder.');
+  source = selected;
+  await fs.writeFile(path.join(app.getPath('userData'),'source-path.json'),JSON.stringify({source}),{mode:0o600});
+  emit('paths',{source,steamRoot});
+  return true;
+}
 app.whenReady().then(async () => {
+  let saved;
+  try {saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'source-path.json'),'utf8')).source;} catch {}
+  source = await resolveSource({saved, executable:app.getPath('exe'), development:app.isPackaged ? undefined : path.resolve(__dirname,'../..')});
   build = await restoreBuild(app.getPath('userData'));
   window = new BrowserWindow({width: 1080, height: 880, minWidth: 780, minHeight: 650,
     webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true}});
@@ -73,14 +88,17 @@ app.whenReady().then(async () => {
     buildReady: !!build, versionId: build?.versionId}));
   handle('choose', async kind => {
     if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
-    const result = await dialog.showOpenDialog(window, {properties: ['openDirectory'], title: kind === 'source' ? 'Choose launcher source checkout' : 'Choose Steam folder (containing steamapps)'});
-    if (!result.canceled) {
+    let changed = false;
+    if (kind === 'source') changed = await chooseSource();
+    else {
+      const result = await dialog.showOpenDialog(window, {properties:['openDirectory'],title:'Choose Steam folder (containing steamapps)'});
+      if (!result.canceled) {steamRoot = await fs.realpath(result.filePaths[0]); changed = true;}
+    }
+    if (changed) {
       build = undefined; installedTarget = undefined; emit('transferAvailable', false);
       await fs.rm(path.join(app.getPath('userData'),'last-build.json'),{force:true});
-      const selected = await fs.realpath(result.filePaths[0]);
-      if (kind === 'source') source = selected; else steamRoot = selected;
     }
-    return {source, steamRoot};
+    return {source, steamRoot, changed};
   });
   handle('steam-open', async () => {
     if (process.platform !== 'darwin') throw Error('This build helper currently requires macOS.');
@@ -97,6 +115,7 @@ app.whenReady().then(async () => {
   handle('steam-check', () => installations(steamRoot));
   handle('build', versionId => exclusive(async () => {
     version(versionId);
+    if (!await isSource(source) && !await chooseSource()) throw Error('Build cancelled. Select the launcher source folder in step 2 to continue.');
     build = undefined; installedTarget = undefined; emit('transferAvailable', false);
     await fs.rm(path.join(app.getPath('userData'),'last-build.json'),{force:true});
     controller = new AbortController();

@@ -4,6 +4,7 @@ const {run} = require('./process.cjs');
 const os = require('node:os');
 const {version, downloadRelease, copyDirectoryVerified} = require('./versions.cjs');
 const {copyCleanGame} = require('./clean-content.cjs');
+const {isSource} = require('./source.cjs');
 const {createHash} = require('node:crypto');
 const {createReadStream} = require('node:fs');
 
@@ -41,11 +42,10 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
   if (!relativeOutput || (!relativeOutput.startsWith('..' + path.sep) && !path.isAbsolute(relativeOutput)))
     throw Error('Build output must be outside the launcher source checkout.');
   const selected = version(versionId);
+  if (!await isSource(source)) throw Error('Launcher source not found. Choose the project folder containing RotatingArtLauncher.iOS.csproj in step 2.');
   const options = {log, signal};
   for (const [tool, args] of [['xcodebuild', ['-version']], ['dotnet', ['--version']], ['cmake', ['--version']], ['ninja', ['--version']]])
     await execute(tool, args, options);
-  for (const file of ['RotatingArtLauncher.iOS.csproj', 'scripts/build-ios.sh', 'scripts/prepare-tmodloader/Program.cs'])
-    await fs.access(path.join(source, file));
   if (!steam['105600']) throw Error('Install Terraria in Steam and wait for its download to finish.');
   const installedVanilla = path.join(steam['105600'].directory, 'Terraria.app/Contents/Resources');
   await fs.access(path.join(installedVanilla, 'Terraria.exe'));
