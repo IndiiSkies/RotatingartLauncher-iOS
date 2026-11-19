@@ -1,0 +1,6 @@
+node_modules/
+dist/
+sideload/target/
+*.ipa
+*.app/
+.DS_Store

@@ -1,0 +1,37 @@
+const {app} = require('electron');
+const fs = require('node:fs/promises');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+const profile = path.join(os.tmpdir(), `ather-electron-smoke-${process.pid}`);
+app.setPath('userData', profile);
+const deadline = setTimeout(() => {console.error('UI test timed out'); app.exit(1);}, 20000);
+app.on('web-contents-created', (_event, contents) => {
+  const failures = [];
+  contents.on('preload-error', (_event, _file, error) => failures.push(error.message));
+  contents.on('did-finish-load', async () => {
+    try {
+      const state = await contents.executeJavaScript(`(async () => {
+        const state = await window.helper.state();
+        document.getElementById('authenticated').click();
+        return {state, downloadEnabled: !document.getElementById('download').disabled,
+          buildDisabled: document.getElementById('build').disabled,
+          installDisabled: document.getElementById('install').disabled,
+          title: document.querySelector('h1').textContent};
+      })()`);
+      assert.equal(state.title, 'Your games. Your iPhone.');
+      assert.equal(state.downloadEnabled, true);
+      assert.equal(state.buildDisabled, true);
+      assert.equal(state.installDisabled, true);
+      assert.equal(state.state.platform, process.platform);
+      assert.deepEqual(failures, []);
+      console.log('Electron UI loaded; isolated preload works; install/build are correctly gated.');
+      try {
+        const image = await contents.capturePage();
+        await fs.writeFile(path.join(os.tmpdir(), 'ather-helper-smoke.png'), image.toPNG());
+      } catch {console.log('Screenshot unavailable from the window compositor.');}
+      clearTimeout(deadline); app.exit(0);
+    } catch (error) {console.error(error); clearTimeout(deadline); app.exit(1);}
+  });
+});
+require('../src/main.cjs');

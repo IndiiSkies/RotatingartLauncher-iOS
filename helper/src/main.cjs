@@ -1,0 +1,116 @@
+const {app, BrowserWindow, ipcMain, dialog, shell} = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const {pathToFileURL} = require('node:url');
+const {spawn} = require('node:child_process');
+const readline = require('node:readline');
+const {installations} = require('./steam.cjs');
+const {buildPersonalIpa} = require('./pipeline.cjs');
+let window, busy = false, controller, bridge, pendingPrompt, ipa;
+let source = path.resolve(__dirname, '../..');
+let steamRoot = path.join(os.homedir(), 'Library/Application Support/Steam');
+const page = pathToFileURL(path.join(__dirname, '../ui/index.html')).href;
+const emit = (type, value) => { if (window && !window.isDestroyed()) window.webContents.send('event', {type, value}); };
+const log = text => emit('log', text);
+function handle(name, fn) {
+  ipcMain.handle(name, async (event, ...args) => {
+    if (event.sender !== window.webContents || event.senderFrame?.url !== page) throw Error('Untrusted IPC sender');
+    return fn(...args);
+  });
+}
+async function exclusive(fn) {
+  if (busy) throw Error('Another operation is running.');
+  busy = true; emit('busy', true);
+  try { return await fn(); }
+  finally { busy = false; emit('busy', false); }
+}
+function signAndInstall() {
+  return new Promise((resolve, reject) => {
+    const binary = app.isPackaged ? path.join(process.resourcesPath, 'ather-sideload') :
+      path.resolve(__dirname, '../sideload/target/release/ather-sideload');
+    bridge = spawn(binary, [ipa], {stdio: ['pipe', 'pipe', 'pipe'], shell: false});
+    let installed = false;
+    const lines = readline.createInterface({input: bridge.stdout});
+    lines.on('line', line => {
+      try {
+        const message = JSON.parse(line);
+        if (message.type === 'prompt') {
+          pendingPrompt = message.id;
+          emit('prompt', message);
+        } else if (message.type === 'installed') { installed = true; log('Signed app installed on device.\n'); }
+        else if (message.type === 'error') log(`${message.message}\n`);
+        else if (message.type === 'status') log(`${message.message}\n`);
+      } catch { /* Never echo unknown signer output: it could contain secrets. */ }
+    });
+    // Deliberately do not forward raw library diagnostics to UI/log files.
+    bridge.stderr.resume();
+    bridge.once('error', () => reject(Error('Signing bridge unavailable. Run npm run bridge in helper first.')));
+    bridge.once('close', code => {
+      bridge = undefined; pendingPrompt = undefined; emit('promptClosed', true);
+      if (code === 0 && installed) resolve();
+      else reject(Error('Signing/install did not complete. See the status above; reconnect and trust your device if necessary.'));
+    });
+  });
+}
+app.whenReady().then(() => {
+  window = new BrowserWindow({width: 1080, height: 880, minWidth: 780, minHeight: 650,
+    webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true}});
+  window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.loadURL(page);
+  handle('state', () => ({source, steamRoot, platform: process.platform}));
+  handle('choose', async kind => {
+    if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
+    const result = await dialog.showOpenDialog(window, {properties: ['openDirectory'], title: kind === 'source' ? 'Choose launcher source checkout' : 'Choose Steam folder (containing steamapps)'});
+    if (!result.canceled) {
+      const selected = await fs.realpath(result.filePaths[0]);
+      if (kind === 'source') source = selected; else steamRoot = selected;
+    }
+    return {source, steamRoot};
+  });
+  handle('steam-open', async () => {
+    if (process.platform !== 'darwin') throw Error('This build helper currently requires macOS.');
+    await shell.openExternal('steam://open/main');
+  });
+  handle('steam-install', async acknowledged => {
+    if (busy) throw Error('Another operation is running.');
+    if (acknowledged !== true) throw Error('Sign into the official Steam client first.');
+    // This requests installation, not an unauthenticated network download.
+    // The official client decides whether login and entitlement permit it.
+    await shell.openExternal('steam://install/105600');
+    await shell.openExternal('steam://install/1281930');
+    return 'Complete both installations in Steam, then check files. Steam handles login and ownership.';
+  });
+  handle('steam-check', () => installations(steamRoot));
+  handle('build', () => exclusive(async () => {
+    ipa = undefined;
+    controller = new AbortController();
+    try {
+      const games = await installations(steamRoot);
+      ipa = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
+        steam: games, log, signal: controller.signal});
+      return ipa;
+    } finally { controller = undefined; }
+  }));
+  handle('install', acknowledged => exclusive(async () => {
+    if (acknowledged !== true) throw Error('Acknowledge the anisette authentication provider before signing.');
+    if (!ipa) throw Error('Build the personal IPA first.');
+    await fs.access(ipa);
+    await signAndInstall();
+  }));
+  handle('answer', (id, value) => {
+    if (!bridge || id !== pendingPrompt || typeof value !== 'string' || value.length > 4096) throw Error('Invalid signing response');
+    bridge.stdin.write(JSON.stringify({id, value}) + '\n');
+    pendingPrompt = undefined;
+  });
+  handle('cancel', () => {controller?.abort(); bridge?.kill();});
+  handle('reveal', () => {if (ipa) shell.showItemInFolder(ipa);});
+  handle('link', async name => {
+    const links = {steam: 'https://store.steampowered.com/about/', iloader: 'https://github.com/nab138/iloader',
+      anisette: 'https://github.com/nab138/isideload'};
+    if (!Object.hasOwn(links, name)) throw Error('Unknown link');
+    await shell.openExternal(links[name]);
+  });
+});
+app.on('window-all-closed', () => { controller?.abort(); bridge?.kill(); app.quit(); });

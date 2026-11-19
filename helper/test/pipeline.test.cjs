@@ -1,0 +1,70 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {parseVdf, installations} = require('../src/steam.cjs');
+const {mergeApp} = require('../src/pipeline.cjs');
+const {run} = require('../src/process.cjs');
+
+test('reads multiple Steam libraries but accepts only completely installed apps', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const secondary = path.join(root, 'other library');
+  await fs.mkdir(path.join(root, 'steamapps'), {recursive:true});
+  await fs.mkdir(path.join(secondary, 'steamapps/common/Terraria'), {recursive:true});
+  await fs.writeFile(path.join(root, 'steamapps/libraryfolders.vdf'), `"libraryfolders" { "0" { "path" "${secondary}" } }`);
+  await fs.writeFile(path.join(secondary, 'steamapps/appmanifest_105600.acf'), '"AppState" { "appid" "105600" "StateFlags" "4" "installdir" "Terraria" "buildid" "123" }');
+  await fs.writeFile(path.join(root, 'steamapps/appmanifest_1281930.acf'), '"AppState" { "appid" "1281930" "StateFlags" "6" "installdir" "tModLoader" }');
+  const result = await installations(root);
+  assert.equal(result['105600'].buildId, '123');
+  assert.equal(result['105600'].directory, path.join(secondary, 'steamapps/common/Terraria'));
+  assert.equal(result['1281930'], undefined);
+});
+test('rejects Steam manifest traversal and malformed VDF', async t => {
+  assert.throws(() => parseVdf('"a" { "b" "c"'), /Incomplete/);
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  await fs.mkdir(path.join(root, 'steamapps'), {recursive:true});
+  await fs.writeFile(path.join(root, 'steamapps/appmanifest_105600.acf'), '"AppState" { "appid" "105600" "StateFlags" "4" "installdir" "../../outside" }');
+  await assert.rejects(installations(root), /Unsafe/);
+});
+test('merges both games at runtime bootstrap path, removes stale signature, preserves originals', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const app = path.join(root, 'Payload/Launcher.app');
+  const vanilla = path.join(root, 'vanilla'), prepared = path.join(root, 'prepared');
+  await fs.mkdir(path.join(app, '_CodeSignature'), {recursive:true});
+  await fs.writeFile(path.join(app, '_CodeSignature/CodeResources'), 'old');
+  await fs.writeFile(path.join(app, 'embedded.mobileprovision'), 'old');
+  await fs.mkdir(path.join(vanilla, 'Content'), {recursive:true});
+  await fs.mkdir(prepared);
+  await fs.writeFile(path.join(vanilla, 'Terraria.exe'), 'original');
+  await fs.writeFile(path.join(vanilla, 'Content/test.xnb'), 'asset');
+  await fs.writeFile(path.join(prepared, 'tModLoader.dll'), 'prepared');
+  await mergeApp(app, vanilla, prepared);
+  assert.equal(await fs.readFile(path.join(app, 'BundledGames/Terraria/Content/test.xnb'), 'utf8'), 'asset');
+  assert.equal(await fs.readFile(path.join(app, 'BundledGames/tModLoader/tModLoader.dll'), 'utf8'), 'prepared');
+  assert.equal(await fs.readFile(path.join(vanilla, 'Terraria.exe'), 'utf8'), 'original');
+  await assert.rejects(fs.access(path.join(app, '_CodeSignature')));
+  await assert.rejects(fs.access(path.join(app, 'embedded.mobileprovision')));
+});
+test('refuses symlinks in game content instead of copying files outside installation', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  await fs.mkdir(path.join(root, 'vanilla'));
+  await fs.symlink('/etc', path.join(root, 'vanilla/escape'));
+  await assert.rejects(mergeApp(path.join(root, 'App.app'), path.join(root, 'vanilla'), path.join(root, 'prepared')), /Symlink/);
+});
+test('archives merged files at the IPA Payload path', {skip: process.platform !== 'darwin'}, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-zip-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const payload = path.join(root, 'Payload');
+  await fs.mkdir(path.join(payload, 'Launcher.app/BundledGames/Terraria'), {recursive:true});
+  await fs.writeFile(path.join(payload, 'Launcher.app/BundledGames/Terraria/asset'), 'personal');
+  const ipa = path.join(root, 'personal.ipa');
+  await run('/usr/bin/ditto', ['-c','-k','--sequesterRsrc','--keepParent',payload,ipa]);
+  const unpacked = path.join(root, 'unpacked');
+  await run('/usr/bin/ditto', ['-x','-k',ipa,unpacked]);
+  assert.equal(await fs.readFile(path.join(unpacked,'Payload/Launcher.app/BundledGames/Terraria/asset'),'utf8'),'personal');
+});
