@@ -1,4 +1,4 @@
-# Rotating Art Launcher for iOS
+# Ather2D for iOS
 
 An experimental iOS port of [Rotating Art Launcher 2.1.1](https://github.com/FireworkSky/RotatingartLauncher). It targets ARM64 iPhones and iPads running iOS 16 or later. It imports game folders through Files and runs compatible managed SDL3/FNA executables with the .NET 10 Mono interpreter. The native SDL3, FNA3D, FAudio and Theorafile libraries are linked into the app at build time. The port runs without JIT or a jailbreak.
 

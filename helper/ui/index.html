@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Ather Helper</title><link rel="stylesheet" href="style.css"></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Ather2D</title><link rel="stylesheet" href="style.css"></head>
 <body><main>
-<header><span class="eyebrow">ATHER · DESKTOP COMPANION</span><h1>Your games. Your iPhone.</h1><p>Build and install your launcher. Transfer your games separately over USB.</p></header>
+<header><img class="brandIcon" src="../assets/icon.png" alt=""><span class="eyebrow">ATHER2D · DESKTOP COMPANION</span><h1>Your games. Your iPhone.</h1><p>Ather2D prepares an iPhone launcher for tModLoader using your own Terraria files, then signs, installs and transfers them over USB.</p></header>
+<section><div class="content"><h2>Verify your purchase</h2><p>Enter the Ather2D key from your Gumroad receipt. Your key is sent directly to Gumroad, never included in analytics or saved on disk. Verification lasts one hour in this session.</p><form id="purchaseForm"><label for="licenseKey">Gumroad license key</label><input id="licenseKey" type="password" autocomplete="off" maxlength="128" required><button id="verify" type="submit">Verify purchase</button></form><p id="purchaseStatus" role="status">Purchase verification required before preparation and installation.</p></div></section>
 <section><div class="number">01</div><div class="content"><h2>Get your game files</h2><p>Sign in inside the official Steam app. Steam handles authentication, ownership and downloads.</p>
 <div class="buttons"><button id="steam">Open Steam</button><button id="getSteam" class="secondary">Get Steam</button></div>
 <label class="check"><input type="checkbox" id="authenticated"> I have signed into Steam with the account that owns Terraria.</label>
@@ -25,7 +26,8 @@
 <button id="install" disabled aria-describedby="installReason">Sign in, install & transfer</button><button id="iloader" class="text">About the iLoader signing stack</button>
 <p class="detail">Build intermediates are removed after compilation. IPA and staged games are deleted after installation succeeds, fails, is cancelled, or the helper closes. A failed attempt requires rebuilding.</p></div></section>
 <aside><div class="buttons"><strong id="status" role="status">Ready</strong><button id="cancel" class="text" hidden>Cancel operation</button></div><pre id="log" aria-label="Build log"></pre></aside>
-<footer>The IPA contains no game payload. Prepared game folders remain personal files; keep them local. This helper is independent of Valve, Re-Logic, Apple and iLoader.</footer>
+<footer>The IPA contains no game payload. Prepared game folders remain personal files; keep them local. Ather2D is independent of Valve, Re-Logic, Apple and iLoader.<div class="buttons"><button class="text" id="licenses">Third-party licenses</button><button class="text" id="terms">Terms</button><button class="text" id="privacy">Privacy</button></div><label class="check"><input type="checkbox" id="analytics"> Share basic usage events with Google Analytics (optional). No keys, Apple/Steam accounts, paths, game files or saves.</label></footer>
 </main>
+<button id="about" class="floatingInfo" aria-label="About Ather2D" title="About Ather2D">i</button>
 <dialog id="prompt"><form id="promptForm"><h2 id="promptTitle"></h2><p id="promptMessage"></p><input id="promptValue" autocomplete="off" required><div class="buttons"><button type="submit">Continue</button><button type="button" id="promptCancel" class="secondary">Cancel</button></div></form></dialog>
 <script src="renderer.js"></script></body></html>

@@ -1,10 +1,10 @@
 const $ = id => document.getElementById(id);
-let busy = false, ready = false, ipaReady = false, promptId;
+let busy = false, ready = false, ipaReady = false, purchased=false,promptId;
 function controls() {
   $('download').disabled = busy || !$('authenticated').checked;
   $('depot').disabled = busy || !$('authenticated').checked;
-  $('build').disabled = busy || !ready;
-  $('install').disabled = busy || !ipaReady || !$('anisette').checked;
+  $('build').disabled = busy || !ready || !purchased;
+  $('install').disabled = busy || !ipaReady || !purchased || !$('anisette').checked;
   $('installReason').textContent = busy ? 'Wait for the current operation to finish.'
     : !ipaReady ? 'Complete step 2 to create the game-free IPA first. Check the build log if preparation failed.'
     : !$('anisette').checked ? 'Your IPA is ready. Check the authentication-provider acknowledgment above to enable installation.'
@@ -15,6 +15,7 @@ function controls() {
   $('cancel').hidden = !busy;
   $('version').disabled = busy;
   $('sourceMode').disabled=busy;
+  $('verify').disabled=busy;
   $('sourceFolder').hidden=!$('sourceMode').checked;$('sourcePath').hidden=!$('sourceMode').checked;
 }
 function append(text) { $('log').textContent = ($('log').textContent + text).slice(-80000); $('log').scrollTop = $('log').scrollHeight; }
@@ -39,6 +40,13 @@ window.helper.onEvent(({type, value}) => {
   }
 });
 $('authenticated').onchange = controls;
+$('about').onclick=()=>action(()=>window.helper.about(''));
+for(const [id,anchor] of [['licenses','ThirdPartyLicenses'],['terms','Terms'],['privacy','Privacy']]) $(id).onclick=()=>action(()=>window.helper.about(anchor));
+$('analytics').onchange=()=>action(()=>window.helper.privacy($('analytics').checked));
+$('purchaseForm').onsubmit=event=>{event.preventDefault();const key=$('licenseKey').value;$('licenseKey').value='';action(async()=>{
+  purchased=false;controls();const result=await window.helper.verifyPurchase(key);purchased=result.verified;
+  $('purchaseStatus').textContent='Purchase verified for this session.';controls();
+}).then(()=>{if(!purchased)$('purchaseStatus').textContent='Not verified. Check the key and try again.';});};
 $('anisette').onchange = controls;
 $('steam').onclick = () => action(() => window.helper.openSteam());
 $('getSteam').onclick = () => action(() => window.helper.link('steam'));
@@ -73,6 +81,7 @@ $('version').onchange = () => action(async()=>{await window.helper.discard();con
 $('sourceMode').onchange=()=>action(async()=>{await window.helper.discard();controls();});
 action(async () => {
   const state = await window.helper.state(); paths(state);
+  purchased=state.purchase.verified;$('analytics').checked=state.analyticsEnabled;
   for (const version of state.versions) {
     const option = document.createElement('option'); option.value = version.id; option.textContent = version.label; $('version').append(option);
   }

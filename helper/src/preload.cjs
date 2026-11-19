@@ -1,6 +1,9 @@
 const {contextBridge, ipcRenderer} = require('electron');
 contextBridge.exposeInMainWorld('helper', {
   state: () => ipcRenderer.invoke('state'),
+  about: anchor => ipcRenderer.invoke('about',anchor),
+  verifyPurchase: key => ipcRenderer.invoke('purchase-verify',key),
+  privacy: enabled => ipcRenderer.invoke('privacy',enabled),
   choose: kind => ipcRenderer.invoke('choose', kind),
   openSteam: () => ipcRenderer.invoke('steam-open'),
   installSteamGames: acknowledged => ipcRenderer.invoke('steam-install', acknowledged),

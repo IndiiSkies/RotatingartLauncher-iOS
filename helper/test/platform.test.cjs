@@ -25,6 +25,9 @@ test('portable IPA archive can be inspected/extracted without ditto or Python',a
   await fs.mkdir(app,{recursive:true});await fs.writeFile(path.join(app,'Info.plist'),require('plist').build({CFBundleIdentifier:'com.ather.test'}));
   await fs.writeFile(path.join(app,'Launcher'),'executable');
   const ipa=path.join(root,'launcher.ipa');await archivePayload(payload,ipa);
+  const original=await hash(ipa);
+  await assert.rejects(()=>archivePayload(payload,ipa),{code:'EEXIST'});
+  assert.equal(await hash(ipa),original,'existing archives are never overwritten');
   assert.equal((await readIpa(ipa)).bundleId,'com.ather.test');
   await extractZip(ipa,path.join(root,'extracted'));
   assert.equal(await fs.readFile(path.join(root,'extracted/Payload/Launcher.app/Launcher'),'utf8'),'executable');

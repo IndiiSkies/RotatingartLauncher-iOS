@@ -73,6 +73,9 @@ async function archivePayload(payload,output,{signal}={}) {
     }
   }
   const writing=pipeline(zip.outputStream,createWriteStream(output,{flags:'wx'}),{signal});
+  // A destination error can occur while directory traversal is still pending.
+  // Attach a handler immediately; the awaited promise below still rejects.
+  writing.catch(()=>{});
   try {await add(payload,'Payload');zip.end();await writing;}
   catch(e) {zip.outputStream.destroy(e);await writing.catch(()=>{});throw e;}
 }

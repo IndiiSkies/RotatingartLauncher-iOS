@@ -1,4 +1,4 @@
-# Ather Desktop Helper
+# Ather2D Desktop Companion
 
 Electron companion for macOS, Windows and Linux. Platform releases include a **game-free iOS IPA**, a self-contained game preparation tool, and the native Apple signing/USB bridge. End users do not need Xcode, Rust, Node.js or .NET. The iOS app is built once on a Mac by the maintainer; game preparation, Apple authentication, signing and transfer happen locally on the user's desktop.
 
@@ -82,3 +82,15 @@ Packaging publishes the preparation tool as a self-contained executable for the 
 Local validation has built the real iOS IPA and published preparation tool, exercised the portable/bundled workflow with real Legacy/Steam resources, and built the Mac helper. Windows/Linux command plans are covered by host-independent tests; native installer and physical USB validation require those hosts. Their CI workflow is provided but has not been executed from this local repository.
 
 Existing mobile/offline game patches, dependency licensing, game/Steam terms, Apple distribution and commercial permissions remain separate review questions. This helper is not a legal-clearance mechanism.
+
+## Ather2D branding, information and purchase verification
+
+The desktop and iOS display name is Ather2D. Existing bundle/application identifiers stay unchanged so upgrades can retain game data. The parchment lantern artwork supplies the iOS asset catalog and desktop icons. The floating info button opens `https://ather2d.com/info` in an isolated web view, with `#ThirdPartyLicenses`, `#Terms` and `#Privacy` sections. Desktop remote pages have no preload/Node access, downloads, permissions or external navigation. The local setup UI remains isolated from the remote page.
+
+The desktop companion verifies Gumroad product `1jyQDRFLHo-Jzg1WAPyTQg==` using `POST https://api.gumroad.com/v2/licenses/verify` with `increment_uses_count=false`. No seller access token is required. It validates the product and purchase state, including refund/chargeback/dispute and subscription end dates. Only a successful check enables preparation/install in the main process. Verification expires after one hour or restart. Keys and returned purchase details are not saved; failures do not unlock access. There is no offline grace period or seat enforcement. This is client-side gating in GPLv3 source, not tamper-proof DRM; customers retain their open-source license rights. The iPhone runtime remains game-free and has no purchase gate. A real buyer key is required to validate the live success path; the screenshot's sample key is not used.
+
+Google Analytics is opt-in and initially off in both apps and on the website. Desktop events are app_open, prepare_complete and install_complete; iOS events are app_open and game_launch. No game names, paths, accounts, license keys, saves or signer logs are sent. Measurement occurs in a separate ephemeral web session at `/app-analytics`; no GA API secret is embedded in either app. The website uses Google's tag only after consent. App and website consent are separate. Configure the public GA4 measurement ID in the website's `GA_MEASUREMENT_ID` environment variable or its public `MEASUREMENT_ID` constant; the supplied GTM container is the default path when no direct ID is supplied. Disable Enhanced Measurement and advertising features for this stream in GA's console to keep collection aligned with this event allowlist.
+
+The website source lives in `../website`; publishing its private review version does not make `ather2d.com` public or configure its DNS. Both apps intentionally target the requested domain. The domain, public access and GA4 ID must be configured before those hosted features can work for customers.
+
+The supplied Tag Manager container `GTM-NHSCDH6G` is integrated as the default website/app measurement path. Google Analytics reporting still requires configuring a GA4 tag in that container; see `../website/README.md`. A direct GA4 ID is optional when the container is configured.

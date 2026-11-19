@@ -2,7 +2,7 @@
   "name": "ather-desktop-helper",
   "version": "0.1.0",
   "private": true,
-  "description": "Build a personal iOS launcher from local Steam installations",
+  "description": "Ather2D desktop companion for preparing and installing a personal iOS tModLoader launcher",
   "license": "GPL-3.0-only",
   "main": "src/main.cjs",
   "scripts": {

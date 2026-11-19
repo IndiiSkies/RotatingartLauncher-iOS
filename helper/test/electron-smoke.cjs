@@ -29,6 +29,11 @@ app.on('web-contents-created', (_event, contents) => {
       assert.equal(state.state.platform, process.platform);
       assert.deepEqual(state.versions, ['modern','legacy']);
       assert.deepEqual(failures, []);
+      assert.equal(await contents.executeJavaScript('document.title'),'Ather2D');
+      assert.equal(state.state.purchase.verified,false);
+      assert.equal(state.state.analyticsEnabled,false);
+      const guard=await contents.executeJavaScript(`window.helper.build('legacy').then(()=>false,e=>e.message.includes('Verify your Ather2D'))`);
+      assert.equal(guard,true,'main process rejects unpaid builds even when UI controls are bypassed');
       // Exercise the actual Electron Node runtime's XML/binary plist loading,
       // not only the system Node version used by unit tests.
       const bundledIpa=path.resolve(__dirname,'../runtime/launcher.ipa');

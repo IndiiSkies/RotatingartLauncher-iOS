@@ -15,12 +15,25 @@ internal sealed class LibraryViewController : UITableViewController
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title = "Games";
+        Title = "Ather2D";
         NavigationController!.NavigationBar.PrefersLargeTitles = true;
         NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Add, (_, _) => PickFolder());
         NavigationItem.RightBarButtonItem.AccessibilityLabel = "Import game folder";
         NavigationItem.LeftBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Refresh, (_, _) => RefreshLibrary());
         NavigationItem.LeftBarButtonItem.AccessibilityLabel = "Refresh library";
+        var info = UIButton.FromType(UIButtonType.InfoLight);
+        info.AccessibilityLabel = "About Ather2D";
+        info.TranslatesAutoresizingMaskIntoConstraints = false;
+        info.BackgroundColor = UIColor.SecondarySystemBackground;
+        info.Layer.CornerRadius = 24;
+        info.TouchUpInside += (_, _) => NavigationController?.PushViewController(new AboutViewController(), true);
+        TableView.AddSubview(info);
+        NSLayoutConstraint.ActivateConstraints([
+            info.WidthAnchor.ConstraintEqualTo(48), info.HeightAnchor.ConstraintEqualTo(48),
+            info.TrailingAnchor.ConstraintEqualTo(TableView.FrameLayoutGuide.TrailingAnchor, -20),
+            info.BottomAnchor.ConstraintEqualTo(TableView.FrameLayoutGuide.BottomAnchor, -24)
+        ]);
+        AppAnalytics.Track("app_open");
     }
 
     public override void ViewWillAppear(bool animated)
@@ -124,6 +137,7 @@ internal sealed class LibraryViewController : UITableViewController
 
     private void Launch(GameEntry game)
     {
+        AppAnalytics.Track("game_launch");
         var window = View?.Window;
         string? messageTitle = null;
         string? message = null;
@@ -255,7 +269,7 @@ internal sealed class LibraryViewController : UITableViewController
         busy = value;
         NavigationItem.RightBarButtonItem!.Enabled = !value;
         NavigationItem.LeftBarButtonItem!.Enabled = !value;
-        Title = value ? "Please wait…" : "Games";
+        Title = value ? "Please wait…" : "Ather2D";
     }
 
     private void ShowMessage(string title, string text)

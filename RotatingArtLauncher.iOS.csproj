@@ -4,7 +4,7 @@
     <OutputType>Exe</OutputType>
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
     <ApplicationId>com.ralaunch.ios</ApplicationId>
-    <ApplicationTitle>Rotating Art Launcher</ApplicationTitle>
+    <ApplicationTitle>Ather2D</ApplicationTitle>
     <ApplicationDisplayVersion>0.1.6</ApplicationDisplayVersion>
     <ApplicationVersion>7</ApplicationVersion>
     <Nullable>enable</Nullable>

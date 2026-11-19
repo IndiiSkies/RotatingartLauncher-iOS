@@ -10,6 +10,13 @@ const {VERSIONS, version} = require('./versions.cjs');
 const {pruneBuilds} = require('./cleanup.cjs');
 const {isSource, resolveSource} = require('./source.cjs');
 const {steamRoot:findSteamRoot,signerName,platformHelp,resourcesIn}=require('./platform.cjs');
+const {PurchaseSession}=require('./purchase.cjs');
+const {openAbout,track,stopAnalytics}=require('./about.cjs');
+const purchase=new PurchaseSession();
+const existingUserData=app.getPath('userData');
+app.setName('Ather2D');
+app.setPath('userData',existingUserData);
+let analyticsEnabled=false;
 let window, busy = false, controller, bridge, pendingPrompt, build, installedTarget, activeOperation;
 let quitting = false, closing = false;
 if (!app.requestSingleInstanceLock()) app.exit(0);
@@ -85,18 +92,29 @@ async function chooseSource() {
   return true;
 }
 app.whenReady().then(async () => {
+  try {analyticsEnabled=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'privacy.json'),'utf8')).analytics===true;} catch {}
   steamRoot=await findSteamRoot();
   let saved;
   try {saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'source-path.json'),'utf8')).source;} catch {}
   source = await resolveSource({saved, executable:app.getPath('exe'), development:app.isPackaged ? undefined : path.resolve(__dirname,'../..')});
   await pruneBuilds(app.getPath('userData'));
   window = new BrowserWindow({width: 1080, height: 880, minWidth: 780, minHeight: 650,
+    title:'Ather2D',icon:path.join(__dirname,'../assets/icon.png'),
     webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true}});
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.loadURL(page);
+  track(window,'app_open',analyticsEnabled);
+  handle('about',anchor=>openAbout(window,anchor));
+  handle('purchase-verify',key=>exclusive(()=>purchase.verify(key)));
+  handle('privacy',async enabled=>{
+    if(typeof enabled!=='boolean')throw Error('Invalid privacy preference');
+    analyticsEnabled=enabled;
+    await fs.writeFile(path.join(app.getPath('userData'),'privacy.json'),JSON.stringify({analytics:enabled}),{mode:0o600});
+    if(enabled)track(window,'app_open',true);else stopAnalytics();
+  });
   handle('state', () => ({source, steamRoot, platform: process.platform, platformHelp:platformHelp(), versions: VERSIONS,
-    buildReady: !!build, versionId: build?.versionId}));
+    buildReady: !!build, versionId: build?.versionId,purchase:purchase.state(),analyticsEnabled}));
   handle('choose', async kind => {
     if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
     let changed = false;
@@ -143,6 +161,7 @@ app.whenReady().then(async () => {
     return games;
   });
   handle('build', (versionId,compileSource=false) => exclusive(async () => {
+    purchase.require();
     version(versionId);
     if(typeof compileSource!=='boolean' || (compileSource && process.platform!=='darwin')) throw Error('Source compilation requires macOS/Xcode. Use the included game-free app on Windows/Linux.');
     if(compileSource && !await isSource(source) && !await chooseSource()) throw Error('Build cancelled. Choose the iOS source folder.');
@@ -153,11 +172,13 @@ app.whenReady().then(async () => {
       if(resources) games['105600']={directory:resources,resources,buildId:'Selected Steam resources'};
       build = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
         steam: games, versionId, runtimeRoot, preferSource:compileSource, log, signal: controller.signal});
+      track(window,'prepare_complete',analyticsEnabled);
       return build.ipa;
     } catch(error) {await discardBuild();throw error;}
     finally { controller = undefined; }
   }));
   handle('install', acknowledged => exclusive(async () => {
+    purchase.require();
     if (acknowledged !== true) throw Error('Acknowledge the anisette authentication provider before signing.');
     if (!build) throw Error('Build the game-free IPA first.');
     installedTarget = undefined; emit('transferAvailable', false);
@@ -165,6 +186,7 @@ app.whenReady().then(async () => {
       await fs.mkdir(path.join(path.dirname(build.ipa),'signer-temp'),{recursive:true,mode:0o700});
       await fs.access(build.ipa);
       await signAndInstall();
+      track(window,'install_complete',analyticsEnabled);
     } finally {await discardBuild();}
   }));
   handle('discard', () => exclusive(discardBuild));
