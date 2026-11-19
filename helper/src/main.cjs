@@ -8,6 +8,7 @@ const readline = require('node:readline');
 const {installations} = require('./steam.cjs');
 const {buildPersonalIpa} = require('./pipeline.cjs');
 const {VERSIONS, version} = require('./versions.cjs');
+const {restoreBuild, rememberBuild} = require('./build-state.cjs');
 let window, busy = false, controller, bridge, pendingPrompt, build, installedTarget;
 let source = path.resolve(__dirname, '../..');
 let steamRoot = path.join(os.homedir(), 'Library/Application Support/Steam');
@@ -61,18 +62,21 @@ function signAndInstall(transferOnly = false) {
     });
   });
 }
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  build = await restoreBuild(app.getPath('userData'));
   window = new BrowserWindow({width: 1080, height: 880, minWidth: 780, minHeight: 650,
     webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true}});
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.loadURL(page);
-  handle('state', () => ({source, steamRoot, platform: process.platform, versions: VERSIONS}));
+  handle('state', () => ({source, steamRoot, platform: process.platform, versions: VERSIONS,
+    buildReady: !!build, versionId: build?.versionId}));
   handle('choose', async kind => {
     if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
     const result = await dialog.showOpenDialog(window, {properties: ['openDirectory'], title: kind === 'source' ? 'Choose launcher source checkout' : 'Choose Steam folder (containing steamapps)'});
     if (!result.canceled) {
       build = undefined; installedTarget = undefined; emit('transferAvailable', false);
+      await fs.rm(path.join(app.getPath('userData'),'last-build.json'),{force:true});
       const selected = await fs.realpath(result.filePaths[0]);
       if (kind === 'source') source = selected; else steamRoot = selected;
     }
@@ -94,11 +98,13 @@ app.whenReady().then(() => {
   handle('build', versionId => exclusive(async () => {
     version(versionId);
     build = undefined; installedTarget = undefined; emit('transferAvailable', false);
+    await fs.rm(path.join(app.getPath('userData'),'last-build.json'),{force:true});
     controller = new AbortController();
     try {
       const games = await installations(steamRoot);
       build = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
         steam: games, versionId, log, signal: controller.signal});
+      await rememberBuild(app.getPath('userData'),build);
       return build.ipa;
     } finally { controller = undefined; }
   }));

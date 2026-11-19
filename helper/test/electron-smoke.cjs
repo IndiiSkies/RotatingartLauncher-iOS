@@ -17,6 +17,7 @@ app.on('web-contents-created', (_event, contents) => {
         return {state, downloadEnabled: !document.getElementById('download').disabled,
           buildDisabled: document.getElementById('build').disabled,
           installDisabled: document.getElementById('install').disabled,
+          installReason: document.getElementById('installReason').textContent,
           versions: Array.from(document.getElementById('version').options).map(o=>o.value),
           title: document.querySelector('h1').textContent};
       })()`);
@@ -24,6 +25,7 @@ app.on('web-contents-created', (_event, contents) => {
       assert.equal(state.downloadEnabled, true);
       assert.equal(state.buildDisabled, true);
       assert.equal(state.installDisabled, true);
+      assert.match(state.installReason, /Complete step 2/);
       assert.equal(state.state.platform, process.platform);
       assert.deepEqual(state.versions, ['modern','legacy']);
       assert.deepEqual(failures, []);

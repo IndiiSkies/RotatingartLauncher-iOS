@@ -108,7 +108,7 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
       ipaSha256: await hash(ipa), signing: 'unsigned; sign game-free IPA, install, then transfer personal content over USB'};
     await fs.writeFile(path.join(job, 'receipt.json'), JSON.stringify(receipt, null, 2));
     log('Game-free IPA and separate personal content ready.\n');
-    return {ipa, contentRoot, bundleId};
+    return {ipa, contentRoot, bundleId, versionId};
   } catch (e) {
     await fs.writeFile(path.join(job, 'FAILED.txt'), 'Build failed. Partial output must not be installed.\n');
     throw e;

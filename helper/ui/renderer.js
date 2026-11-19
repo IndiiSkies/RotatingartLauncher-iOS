@@ -4,6 +4,10 @@ function controls() {
   $('download').disabled = busy || !$('authenticated').checked;
   $('build').disabled = busy || !ready;
   $('install').disabled = busy || !ipaReady || !$('anisette').checked;
+  $('installReason').textContent = busy ? 'Wait for the current operation to finish.'
+    : !ipaReady ? 'Complete step 2 to create the game-free IPA first. Check the build log if preparation failed.'
+    : !$('anisette').checked ? 'Your IPA is ready. Check the authentication-provider acknowledgment above to enable installation.'
+    : 'Ready. Connect and trust your iPhone, then start installation.';
   $('transfer').disabled = busy || !transferAvailable;
   $('transfer').hidden = !transferAvailable;
   for (const id of ['steam', 'check', 'sourceFolder', 'steamFolder']) $(id).disabled = busy;
@@ -64,6 +68,10 @@ action(async () => {
   const state = await window.helper.state(); paths(state);
   for (const version of state.versions) {
     const option = document.createElement('option'); option.value = version.id; option.textContent = version.label; $('version').append(option);
+  }
+  if (state.buildReady) {
+    $('version').value = state.versionId;
+    ipaReady = true; $('reveal').hidden = false; $('status').textContent = 'Previous build restored — ready to sign';
   }
   if (state.platform !== 'darwin') $('status').textContent = 'A Mac is required to compile the iOS app'; controls();
 });
