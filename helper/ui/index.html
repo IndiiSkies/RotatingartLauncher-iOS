@@ -14,7 +14,7 @@
 <label for="version">tModLoader version</label><select id="version" aria-label="tModLoader version"></select>
 <p class="detail">The selected official GitHub release downloads to the system temporary folder. Terraria is copied there from Steam. Only clean game runtime and Content files are copied into staging. Players, worlds, mods, resource packs and personal settings are excluded; originals stay unchanged.</p>
 <button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button>
-<p class="detail">Both choices require the supported macOS Steam Terraria 1.4.5.6 resources. Legacy uses its own game and save folders. Existing phone game folders are preserved.</p></div></section>
+<p class="detail">Modern requires the pinned macOS Terraria 1.4.5.6 executable. Legacy validates the required FNA library and Content instead, and uses its own game and save folders.</p></div></section>
 <section><div class="number">03</div><div class="content"><h2>Install, then transfer</h2><p>Connect and trust your iPhone over USB. After Apple sign-in and installation, game files are transferred directly to the app's Documents folder and verified. Keep the launcher closed until transfer completes. Existing game folders and saves stay unchanged.</p>
 <label class="check"><input type="checkbox" id="anisette"> Use isideload's default remote anisette provider for Apple authentication.</label>
 <p class="detail">This authentication service receives anisette requests. Your Apple password is passed to the local signer over a pipe, never a command-line argument or saved by this helper. Free-account signing limits and expiration apply.</p>

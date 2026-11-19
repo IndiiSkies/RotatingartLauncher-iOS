@@ -119,3 +119,14 @@ test('both loader versions keep runtime files but exclude mods and worlds', asyn
     assert.equal(await fs.readFile(path.join(input,'Worlds/save.wld'),'utf8'),'save');
   }
 });
+test('Legacy staging is self-contained and does not include an unsupported vanilla executable',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'ather-legacy-stage-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const vanilla=path.join(root,'vanilla'),prepared=path.join(root,'prepared'),output=path.join(root,'ready');
+  await fs.mkdir(vanilla);await fs.mkdir(prepared);
+  await fs.writeFile(path.join(vanilla,'Terraria.exe'),'new unsupported vanilla');
+  await fs.writeFile(path.join(prepared,'tModLoader.Legacy.exe'),'pinned prepared legacy');
+  await stageContent(vanilla,prepared,output,'tModLoader-1.3');
+  assert.deepEqual(await fs.readdir(output),['tModLoader-1.3']);
+  assert.equal(await fs.readFile(path.join(vanilla,'Terraria.exe'),'utf8'),'new unsupported vanilla');
+});

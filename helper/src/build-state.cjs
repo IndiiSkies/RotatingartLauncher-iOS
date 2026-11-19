@@ -12,7 +12,7 @@ async function validateBuild(userData, build) {
     const receipt = JSON.parse(await fs.readFile(path.join(path.dirname(ipa),'receipt.json'),'utf8'));
     if (receipt.gameContentInIpa !== false || receipt.bundleId !== build.bundleId || receipt.tModLoader?.tag !== profile.tag ||
         receipt.ipaSha256 !== await hash(ipa)) return;
-    await fs.access(path.join(contentRoot,'Terraria/Terraria.exe'));
+    if (profile.id !== 'legacy') await fs.access(path.join(contentRoot,'Terraria/Terraria.exe'));
     await fs.access(path.join(contentRoot,profile.folder,profile.id === 'legacy' ? 'tModLoader.Legacy.exe' : 'tModLoader.dll'));
     return {...build,ipa,contentRoot};
   } catch {return undefined;}

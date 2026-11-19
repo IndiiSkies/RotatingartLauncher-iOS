@@ -32,7 +32,9 @@ async function assertGameFree(app) {
   }
 }
 async function stageContent(vanilla, prepared, contentRoot, folder = 'tModLoader') {
-  await copyCleanGame(vanilla, path.join(contentRoot, 'Terraria'), 'vanilla');
+  // Legacy is self-contained after preparation; shipping an unrelated vanilla
+  // executable alongside it could expose an unsupported standalone game entry.
+  if (folder !== 'tModLoader-1.3') await copyCleanGame(vanilla, path.join(contentRoot, 'Terraria'), 'vanilla');
   if (!['tModLoader','tModLoader-1.3'].includes(folder)) throw Error('Invalid loader folder.');
   await copyCleanGame(prepared, path.join(contentRoot, folder), 'prepared');
 }
@@ -50,6 +52,13 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
   const installedVanilla = path.join(steam['105600'].directory, 'Terraria.app/Contents/Resources');
   await fs.access(path.join(installedVanilla, 'Terraria.exe'));
   await fs.access(path.join(installedVanilla, 'FNA.dll'));
+  if (selected.id === 'modern') {
+    const compatibility = await fs.readFile(path.join(source,'TModLoaderCompatibility.cs'),'utf8');
+    const expected = compatibility.match(/TerrariaHash\s*=\s*"([A-Fa-f0-9]{64})"/)?.[1];
+    if (!expected) throw Error('Cannot identify the selected source checkout’s supported Terraria build.');
+    if ((await hash(path.join(installedVanilla,'Terraria.exe'))).toUpperCase() !== expected.toUpperCase())
+      throw Error(`Modern tModLoader requires the pinned Terraria executable; installed Steam build ${steam['105600'].buildId} does not match. Choose 1.3 Legacy, or use a supported installation. Your Steam files were not changed.`);
+  }
   await fs.mkdir(outputRoot, {recursive: true});
   const job = await fs.mkdtemp(path.join(outputRoot, 'personal-'));
   let temporary;

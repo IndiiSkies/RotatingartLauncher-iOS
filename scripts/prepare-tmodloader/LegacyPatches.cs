@@ -19,8 +19,19 @@ internal static partial class DesktopPatches
                 "036273C0344FA1953CFC6687B55E46ACB7C02849208A8ECA19969F66C577AEE1")
                 throw new InvalidOperationException("Expected the official macOS tModLoader v0.11.8.11 executable.");
         }
-        if (!TModLoaderCompatibility.IsSupportedTerraria(Path.Combine(vanilla, "Terraria.exe")))
-            throw new InvalidOperationException("The supported macOS Steam Terraria resources are required.");
+        // Legacy patches its own pinned executable, not vanilla Terraria.exe.
+        // Validate the dependency we actually patch rather than rejecting an
+        // unrelated vanilla executable update. Content is copied and then
+        // overlaid with the matching Legacy release's own assets below.
+        var fnaPath = Path.Combine(vanilla, "FNA.dll");
+        using (var stream = File.OpenRead(fnaPath))
+        {
+            if (Convert.ToHexString(SHA256.HashData(stream)) !=
+                "46D201F59CE6C3827414B2C2C5141C218ACABDA605B02E564D73CA2EFB2A3171")
+                throw new InvalidOperationException("Legacy requires the supported macOS Steam FNA.dll. The installed FNA version is unsupported.");
+        }
+        if (!Directory.Exists(Path.Combine(vanilla, "Content")))
+            throw new InvalidOperationException("The macOS Steam Terraria Content folder is required for Legacy.");
         if (Directory.Exists(output) || File.Exists(output) ||
             new[] { source, vanilla }.Any(root => Path.GetRelativePath(root, output).Split(Path.DirectorySeparatorChar)[0] != ".."))
             throw new IOException("Use a new output folder outside both installations.");
