@@ -7,12 +7,14 @@
 <section><div class="number">01</div><div class="content"><h2>Get your game files</h2><p>Sign in inside the official Steam app. Steam handles authentication, ownership and downloads.</p>
 <div class="buttons"><button id="steam">Open Steam</button><button id="getSteam" class="secondary">Get Steam</button></div>
 <label class="check"><input type="checkbox" id="authenticated"> I have signed into Steam with the account that owns Terraria.</label>
-<div class="buttons"><button id="download" disabled>Install Terraria + tModLoader in Steam</button><button id="check" class="secondary">Check installed files</button></div>
-<p id="games" class="detail">Waiting for complete Steam installations.</p><button id="steamFolder" class="text">Choose Steam folder</button><p id="steamPath" class="path"></p></div></section>
+<div class="buttons"><button id="download" disabled>Install Terraria in Steam</button><button id="check" class="secondary">Check installed files</button></div>
+<p id="games" class="detail">Waiting for Terraria to finish installing in Steam.</p><button id="steamFolder" class="text">Choose Steam folder</button><p id="steamPath" class="path"></p></div></section>
 <section><div class="number">02</div><div class="content"><h2>Build your game-free IPA</h2><p>Requires a Mac, Xcode, .NET 10 with the iOS workload, CMake and Ninja. Game files are prepared separately and never placed in the IPA.</p>
 <button id="sourceFolder" class="text">Choose launcher source folder</button><p id="sourcePath" class="path"></p>
+<label for="version">tModLoader version</label><select id="version" aria-label="tModLoader version"></select>
+<p class="detail">The selected official GitHub release downloads to the system temporary folder. Terraria is copied there from Steam. Prepared files are moved into the build's content folder after validation.</p>
 <button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button>
-<p class="detail">The current preparation tool requires Terraria 1.4.5.6 and tModLoader 2026.03.3.0 for macOS. Other versions stop with an error.</p></div></section>
+<p class="detail">Both choices require the supported macOS Steam Terraria 1.4.5.6 resources. Legacy uses its own game and save folders. Existing phone game folders are preserved.</p></div></section>
 <section><div class="number">03</div><div class="content"><h2>Install, then transfer</h2><p>Connect and trust your iPhone over USB. After Apple sign-in and installation, game files are transferred directly to the app's Documents folder and verified. Keep the launcher closed until transfer completes. Existing game folders and saves stay unchanged.</p>
 <label class="check"><input type="checkbox" id="anisette"> Use isideload's default remote anisette provider for Apple authentication.</label>
 <p class="detail">This authentication service receives anisette requests. Your Apple password is passed to the local signer over a pipe, never a command-line argument or saved by this helper. Free-account signing limits and expiration apply.</p>

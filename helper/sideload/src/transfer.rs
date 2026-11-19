@@ -76,7 +76,9 @@ pub fn files(root: &Path) -> Result<Vec<(PathBuf, String, bool)>, Failure> {
 pub async fn transfer(remote: &mut impl Remote, root: &Path, operation: &str) -> Result<(), Failure> {
     if operation.is_empty() || !operation.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {return Err("Invalid transfer identifier".into());}
     // Validate ALL local files before creating anything on the device.
-    let plans = ["Terraria", "tModLoader"].into_iter().map(|name| {
+    let names = ["Terraria", "tModLoader", "tModLoader-1.3"].into_iter().filter(|name|root.join(name).is_dir()).collect::<Vec<_>>();
+    if !names.contains(&"Terraria") || names.len() < 2 {return Err("Missing prepared game directory".into());}
+    let plans = names.into_iter().map(|name| {
         let directory = root.join(name);
         if !directory.is_dir() {return Err("Missing prepared game directory".into());}
         Ok((name, files(&directory)?))
@@ -160,6 +162,15 @@ mod tests {
         transfer(&mut fake, &root, "test").await.unwrap();
         assert_eq!(fake.writes,1);
         assert_eq!(fake.published,vec!["/Games/tModLoader"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[tokio::test]
+    async fn legacy_uses_its_own_folder_without_replacing_modern() {
+        let root = fixture();
+        std::fs::rename(root.join("tModLoader"), root.join("tModLoader-1.3")).unwrap();
+        let mut fake = Fake {dirs: ["/Games", "/Games/Terraria", "/Games/tModLoader"].into_iter().map(String::from).collect(), published: vec![], writes: 0, fail: false};
+        transfer(&mut fake, &root, "legacy").await.unwrap();
+        assert_eq!(fake.published,vec!["/Games/tModLoader-1.3"]);
         std::fs::remove_dir_all(root).unwrap();
     }
     #[cfg(unix)]

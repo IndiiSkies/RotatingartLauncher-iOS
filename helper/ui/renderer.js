@@ -8,6 +8,7 @@ function controls() {
   $('transfer').hidden = !transferAvailable;
   for (const id of ['steam', 'check', 'sourceFolder', 'steamFolder']) $(id).disabled = busy;
   $('cancel').hidden = !busy;
+  $('version').disabled = busy;
 }
 function append(text) { $('log').textContent = ($('log').textContent + text).slice(-80000); $('log').scrollTop = $('log').scrollHeight; }
 async function action(fn) {
@@ -37,15 +38,15 @@ $('iloader').onclick = () => action(() => window.helper.link('iloader'));
 $('download').onclick = () => action(async () => append(await window.helper.installSteamGames($('authenticated').checked) + '\n'));
 $('check').onclick = () => action(async () => {
   const games = await window.helper.checkSteam();
-  ready = !!games['105600'] && !!games['1281930'];
-  $('games').textContent = `Terraria: ${games['105600'] ? 'installed' : 'not ready'} · tModLoader: ${games['1281930'] ? 'installed' : 'not ready'}`;
+  ready = !!games['105600'];
+  $('games').textContent = `Terraria: ${ready ? 'installed' : 'not ready'} · tModLoader downloads from the selected GitHub release.`;
   controls();
 });
 $('sourceFolder').onclick = () => action(async () => {paths(await window.helper.choose('source')); ipaReady = false; controls();});
 $('steamFolder').onclick = () => action(async () => {paths(await window.helper.choose('steam')); ready = false; ipaReady = false; controls();});
 $('build').onclick = () => action(async () => {
   ipaReady = false; transferAvailable = false; controls(); $('reveal').hidden = true; $('status').textContent = 'Building game-free IPA…';
-  const file = await window.helper.build(); ipaReady = true; $('reveal').hidden = false;
+  const file = await window.helper.build($('version').value); ipaReady = true; $('reveal').hidden = false;
   $('status').textContent = 'IPA ready to sign'; append(file + '\n'); controls();
 });
 $('reveal').onclick = () => window.helper.reveal();
@@ -58,4 +59,11 @@ $('promptForm').onsubmit = event => {
   event.preventDefault(); const value = $('promptValue').value; $('promptValue').value = ''; $('prompt').close();
   action(() => window.helper.answer(promptId, value));
 };
-action(async () => { const state = await window.helper.state(); paths(state); if (state.platform !== 'darwin') $('status').textContent = 'A Mac is required to compile the iOS app'; controls(); });
+$('version').onchange = () => {ipaReady = false; transferAvailable = false; $('reveal').hidden = true; controls();};
+action(async () => {
+  const state = await window.helper.state(); paths(state);
+  for (const version of state.versions) {
+    const option = document.createElement('option'); option.value = version.id; option.textContent = version.label; $('version').append(option);
+  }
+  if (state.platform !== 'darwin') $('status').textContent = 'A Mac is required to compile the iOS app'; controls();
+});

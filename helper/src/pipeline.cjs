@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {run} = require('./process.cjs');
+const os = require('node:os');
+const {version, downloadRelease, moveDirectory} = require('./versions.cjs');
 const {createHash} = require('node:crypto');
 const {createReadStream} = require('node:fs');
 
@@ -27,28 +29,29 @@ async function assertGameFree(app) {
     if (entry.isDirectory()) await assertGameFree(file);
   }
 }
-async function stageContent(vanilla, prepared, contentRoot) {
+async function stageContent(vanilla, prepared, contentRoot, folder = 'tModLoader') {
   await copyTree(vanilla, path.join(contentRoot, 'Terraria'));
-  await copyTree(prepared, path.join(contentRoot, 'tModLoader'));
+  if (!['tModLoader','tModLoader-1.3'].includes(folder)) throw Error('Invalid loader folder.');
+  await copyTree(prepared, path.join(contentRoot, folder));
 }
-async function buildPersonalIpa({source, outputRoot, steam, log, signal, execute = run}) {
+async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern', log, signal, execute = run}) {
   if (process.platform !== 'darwin') throw Error('Compiling this iOS project requires macOS with Xcode. Windows/Linux builds are not supported.');
   const relativeOutput = path.relative(source, outputRoot);
   if (!relativeOutput || (!relativeOutput.startsWith('..' + path.sep) && !path.isAbsolute(relativeOutput)))
     throw Error('Build output must be outside the launcher source checkout.');
+  const selected = version(versionId);
   const options = {log, signal};
   for (const [tool, args] of [['xcodebuild', ['-version']], ['dotnet', ['--version']], ['cmake', ['--version']], ['ninja', ['--version']]])
     await execute(tool, args, options);
   for (const file of ['RotatingArtLauncher.iOS.csproj', 'scripts/build-ios.sh', 'scripts/prepare-tmodloader/Program.cs'])
     await fs.access(path.join(source, file));
-  if (!steam['105600'] || !steam['1281930']) throw Error('Install both games in Steam and wait for downloads to finish.');
-  const vanilla = path.join(steam['105600'].directory, 'Terraria.app/Contents/Resources');
-  await fs.access(path.join(vanilla, 'Terraria.exe'));
-  await fs.access(path.join(vanilla, 'FNA.dll'));
-  await fs.access(path.join(steam['1281930'].directory, 'tModLoader.dll'));
+  if (!steam['105600']) throw Error('Install Terraria in Steam and wait for its download to finish.');
+  const installedVanilla = path.join(steam['105600'].directory, 'Terraria.app/Contents/Resources');
+  await fs.access(path.join(installedVanilla, 'Terraria.exe'));
+  await fs.access(path.join(installedVanilla, 'FNA.dll'));
   await fs.mkdir(outputRoot, {recursive: true});
   const job = await fs.mkdtemp(path.join(outputRoot, 'personal-'));
-  const prepared = path.join(job, 'prepared-tmodloader');
+  let temporary;
   const work = path.join(job, 'source');
   log('Copying launcher source into an isolated build directory…\n');
   // No source checkout mutation, credentials, cached builds, personal game
@@ -59,9 +62,17 @@ async function buildPersonalIpa({source, outputRoot, steam, log, signal, execute
   }});
   signal?.throwIfAborted();
   try {
-    log('Preparing copies of the installed games; unsupported versions fail closed.\n');
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-download-'));
+    await fs.chmod(temporary,0o700);
+    const vanilla = path.join(temporary, 'Terraria');
+    const prepared = path.join(temporary, selected.folder + '-prepared');
+    log('Copying Terraria from the Steam library into the temporary job…\n');
+    await copyTree(installedVanilla, vanilla);
+    signal?.throwIfAborted();
+    const release = await downloadRelease(selected, temporary, {signal,log,execute});
+    log('Preparing the selected version; incompatible files fail closed.\n');
     await execute('dotnet', ['run', '--project', path.join(work, 'scripts/prepare-tmodloader'), '-c', 'Release', '--',
-      steam['1281930'].directory, vanilla, prepared], {...options, cwd: work});
+      ...(selected.id === 'legacy' ? ['--legacy'] : []), release.directory, vanilla, prepared], {...options, cwd: work});
     log('Compiling the unsigned device app…\n');
     const env = {...process.env};
     delete env.RAL_TERRARIA_EXE;
@@ -84,10 +95,14 @@ async function buildPersonalIpa({source, outputRoot, steam, log, signal, execute
     bundleId = bundleId.trim();
     if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId)) throw Error('Invalid compiled bundle identifier.');
     const contentRoot = path.join(job, 'personal-content');
-    await stageContent(vanilla, prepared, contentRoot);
+    const stagedContent = path.join(temporary, 'ready-to-move');
+    await stageContent(vanilla, prepared, stagedContent, selected.folder);
+    signal?.throwIfAborted();
+    log('Moving verified prepared files out of temporary storage…\n');
+    await moveDirectory(stagedContent, contentRoot);
     const ipa = path.join(job, 'Ather-game-free-unsigned.ipa');
     await execute('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', payload, ipa], options);
-    const receipt = {createdAt: new Date().toISOString(), personalBuild: true, gameContentInIpa: false, bundleId,
+    const receipt = {createdAt: new Date().toISOString(), personalBuild: true, gameContentInIpa: false, bundleId, tModLoader: {tag:release.tag, sha256:release.sha256},
       steamBuilds: Object.fromEntries(Object.entries(steam).map(([id, game]) => [id, game.buildId])),
       ipaSha256: await hash(ipa), signing: 'unsigned; sign game-free IPA, install, then transfer personal content over USB'};
     await fs.writeFile(path.join(job, 'receipt.json'), JSON.stringify(receipt, null, 2));
@@ -96,6 +111,8 @@ async function buildPersonalIpa({source, outputRoot, steam, log, signal, execute
   } catch (e) {
     await fs.writeFile(path.join(job, 'FAILED.txt'), 'Build failed. Partial output must not be installed.\n');
     throw e;
+  } finally {
+    if (temporary) await fs.rm(temporary,{recursive:true,force:true});
   }
 }
 module.exports = {buildPersonalIpa, assertGameFree, stageContent, copyTree, hash};

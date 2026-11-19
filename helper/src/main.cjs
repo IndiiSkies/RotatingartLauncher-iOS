@@ -7,6 +7,7 @@ const {spawn} = require('node:child_process');
 const readline = require('node:readline');
 const {installations} = require('./steam.cjs');
 const {buildPersonalIpa} = require('./pipeline.cjs');
+const {VERSIONS, version} = require('./versions.cjs');
 let window, busy = false, controller, bridge, pendingPrompt, build, installedTarget;
 let source = path.resolve(__dirname, '../..');
 let steamRoot = path.join(os.homedir(), 'Library/Application Support/Steam');
@@ -66,7 +67,7 @@ app.whenReady().then(() => {
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.loadURL(page);
-  handle('state', () => ({source, steamRoot, platform: process.platform}));
+  handle('state', () => ({source, steamRoot, platform: process.platform, versions: VERSIONS}));
   handle('choose', async kind => {
     if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
     const result = await dialog.showOpenDialog(window, {properties: ['openDirectory'], title: kind === 'source' ? 'Choose launcher source checkout' : 'Choose Steam folder (containing steamapps)'});
@@ -87,17 +88,17 @@ app.whenReady().then(() => {
     // This requests installation, not an unauthenticated network download.
     // The official client decides whether login and entitlement permit it.
     await shell.openExternal('steam://install/105600');
-    await shell.openExternal('steam://install/1281930');
-    return 'Complete both installations in Steam, then check files. Steam handles login and ownership.';
+    return 'Complete Terraria installation in Steam. The selected tModLoader release will download from GitHub into temporary storage during preparation.';
   });
   handle('steam-check', () => installations(steamRoot));
-  handle('build', () => exclusive(async () => {
+  handle('build', versionId => exclusive(async () => {
+    version(versionId);
     build = undefined; installedTarget = undefined; emit('transferAvailable', false);
     controller = new AbortController();
     try {
       const games = await installations(steamRoot);
       build = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
-        steam: games, log, signal: controller.signal});
+        steam: games, versionId, log, signal: controller.signal});
       return build.ipa;
     } finally { controller = undefined; }
   }));
