@@ -6,3 +6,4 @@ sideload/target/
 .DS_Store
 runtime/
 runtime-native-partial/
+cross-resources/

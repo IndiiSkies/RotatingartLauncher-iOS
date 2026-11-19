@@ -1,0 +1,12 @@
+.git
+**/.git
+.artifacts
+**/bin
+**/obj
+helper/node_modules
+helper/dist
+helper/sideload/target
+helper/runtime/preparer
+helper/screenshots
+website
+.DS_Store

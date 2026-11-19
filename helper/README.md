@@ -71,9 +71,9 @@ This builds a game-free IPA and a portable .NET preparation tool. It does not us
 npm run dist
 ```
 
-Packaging publishes the preparation tool as a self-contained executable for the current OS/architecture, updates its checksums/runtime ID, builds the native Rust bridge, and creates a Mac app, Windows NSIS installer, or Linux AppImage/deb. Native executables must be built on their matching OS. Missing runtime assets stop packaging instead of producing an incomplete application. Public-release code signing/notarization is separate; Mac automatic certificate discovery is disabled.
+Packaging publishes the preparation tool as a self-contained executable for the current OS/architecture, updates its checksums/runtime ID, builds the native Rust bridge, and creates a Mac app, Windows NSIS installer, or Linux AppImage/deb. Native executables must target the packaged OS. The native-host workflow builds them on each OS; the supplied Linux x64 build container also supports compiling Windows GNU and Linux tools together. Missing runtime assets stop packaging instead of producing an incomplete application. Public-release code signing/notarization is separate; Mac automatic certificate discovery is disabled.
 
-`.github/workflows/helper.yml` builds the shared runtime on a macOS runner, then builds/tests/packages on macOS, Windows and Linux runners. It uploads artifacts; it does not publish releases or use user accounts. Trigger it through GitHub Actions once this repository is hosted there. Windows/Linux installers cannot be produced here simply by relabeling the Mac signer.
+`.github/workflows/helper.yml` builds the shared runtime on a macOS runner, then builds/tests/packages on macOS, Windows and Linux runners. It uploads artifacts; it does not publish releases or use user accounts. Trigger it through GitHub Actions once this repository is hosted there. The optional cross-build container compiles the correct target binaries instead of relabeling the Mac signer.
 
 ## Verification and remaining limits
 
