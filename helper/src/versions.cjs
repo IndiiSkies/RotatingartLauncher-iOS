@@ -92,20 +92,18 @@ async function treeDigest(root) {
   }
   return sha.digest('hex');
 }
-async function moveDirectory(source, destination, {rename = fs.rename} = {}) {
-  try {await fs.lstat(destination); throw Error('Move destination already exists.');}
+async function copyDirectoryVerified(source, destination) {
+  try {await fs.lstat(destination); throw Error('Copy destination already exists.');}
   catch(e) {if(e.code !== 'ENOENT') throw e;}
   await fs.mkdir(path.dirname(destination), {recursive:true});
-  try {await rename(source,destination); return;}
-  catch(e) {if(e.code !== 'EXDEV') throw e;}
   const staging = `${destination}.partial-${randomUUID()}`;
   try {
     const expected = await treeDigest(source);
     await fs.cp(source,staging,{recursive:true,errorOnExist:true,force:false});
-    if (await treeDigest(staging) !== expected) throw Error('Move verification failed. Source retained.');
+    if (await treeDigest(staging) !== expected) throw Error('Copy verification failed. Source retained.');
     await fs.rename(staging,destination);
-    // Source is an owned temporary staging directory, never a Steam installation.
-    await fs.rm(source,{recursive:true});
+    // The source is never renamed or removed. Cleanup of an owned temporary
+    // job is separate from copying and never applies to Steam installations.
   } finally {await fs.rm(staging,{recursive:true,force:true});}
 }
-module.exports = {VERSIONS, version, downloadRelease, moveDirectory, ZIP_CHECK};
+module.exports = {VERSIONS, version, downloadRelease, copyDirectoryVerified, ZIP_CHECK};

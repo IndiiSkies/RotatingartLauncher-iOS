@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const {version, downloadRelease, moveDirectory, ZIP_CHECK} = require('../src/versions.cjs');
+const {version, downloadRelease, copyDirectoryVerified, ZIP_CHECK} = require('../src/versions.cjs');
 const {run} = require('../src/process.cjs');
 async function temporary(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'ather-version-test-'));
@@ -14,18 +14,18 @@ test('only compatible releases can be selected, with distinct legacy destination
   assert.equal(version('modern').tag,'v2026.03.3.0');
   assert.throws(()=>version('../../anything'),/supported/);
 });
-test('cross-volume move verifies the copy before removing temporary source',async t=>{
+test('verified copy keeps the original directory and all its files',async t=>{
   const root=await temporary(t), source=path.join(root,'source'), destination=path.join(root,'output/ready');
   await fs.mkdir(path.join(source,'nested'),{recursive:true});
   await fs.writeFile(path.join(source,'nested/asset'),'private-game-data');
-  await moveDirectory(source,destination,{rename:async()=>{throw Object.assign(Error('cross-volume'),{code:'EXDEV'});}});
+  await copyDirectoryVerified(source,destination);
   assert.equal(await fs.readFile(path.join(destination,'nested/asset'),'utf8'),'private-game-data');
-  await assert.rejects(fs.access(source));
+  assert.equal(await fs.readFile(path.join(source,'nested/asset'),'utf8'),'private-game-data');
 });
-test('move never replaces an existing destination',async t=>{
+test('copy never replaces an existing destination',async t=>{
   const root=await temporary(t), source=path.join(root,'source'), destination=path.join(root,'ready');
   await fs.mkdir(source);await fs.mkdir(destination);await fs.writeFile(path.join(destination,'save'),'keep');
-  await assert.rejects(moveDirectory(source,destination),/already exists/);
+  await assert.rejects(copyDirectoryVerified(source,destination),/already exists/);
   assert.equal(await fs.readFile(path.join(destination,'save'),'utf8'),'keep');
   await fs.access(source);
 });

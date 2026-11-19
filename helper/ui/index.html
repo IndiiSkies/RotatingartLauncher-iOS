@@ -12,7 +12,7 @@
 <section><div class="number">02</div><div class="content"><h2>Build your game-free IPA</h2><p>Requires a Mac, Xcode, .NET 10 with the iOS workload, CMake and Ninja. Game files are prepared separately and never placed in the IPA.</p>
 <button id="sourceFolder" class="text">Choose launcher source folder</button><p id="sourcePath" class="path"></p>
 <label for="version">tModLoader version</label><select id="version" aria-label="tModLoader version"></select>
-<p class="detail">The selected official GitHub release downloads to the system temporary folder. Terraria is copied there from Steam. Prepared files are moved into the build's content folder after validation.</p>
+<p class="detail">The selected official GitHub release downloads to the system temporary folder. Terraria is copied there from Steam. Only clean game runtime and Content files are copied into staging. Players, worlds, mods, resource packs and personal settings are excluded; originals stay unchanged.</p>
 <button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button>
 <p class="detail">Both choices require the supported macOS Steam Terraria 1.4.5.6 resources. Legacy uses its own game and save folders. Existing phone game folders are preserved.</p></div></section>
 <section><div class="number">03</div><div class="content"><h2>Install, then transfer</h2><p>Connect and trust your iPhone over USB. After Apple sign-in and installation, game files are transferred directly to the app's Documents folder and verified. Keep the launcher closed until transfer completes. Existing game folders and saves stay unchanged.</p>

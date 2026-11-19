@@ -2,7 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {run} = require('./process.cjs');
 const os = require('node:os');
-const {version, downloadRelease, moveDirectory} = require('./versions.cjs');
+const {version, downloadRelease, copyDirectoryVerified} = require('./versions.cjs');
+const {copyCleanGame} = require('./clean-content.cjs');
 const {createHash} = require('node:crypto');
 const {createReadStream} = require('node:fs');
 
@@ -30,9 +31,9 @@ async function assertGameFree(app) {
   }
 }
 async function stageContent(vanilla, prepared, contentRoot, folder = 'tModLoader') {
-  await copyTree(vanilla, path.join(contentRoot, 'Terraria'));
+  await copyCleanGame(vanilla, path.join(contentRoot, 'Terraria'), 'vanilla');
   if (!['tModLoader','tModLoader-1.3'].includes(folder)) throw Error('Invalid loader folder.');
-  await copyTree(prepared, path.join(contentRoot, folder));
+  await copyCleanGame(prepared, path.join(contentRoot, folder), 'prepared');
 }
 async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern', log, signal, execute = run}) {
   if (process.platform !== 'darwin') throw Error('Compiling this iOS project requires macOS with Xcode. Windows/Linux builds are not supported.');
@@ -67,7 +68,7 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
     const vanilla = path.join(temporary, 'Terraria');
     const prepared = path.join(temporary, selected.folder + '-prepared');
     log('Copying Terraria from the Steam library into the temporary job…\n');
-    await copyTree(installedVanilla, vanilla);
+    await copyCleanGame(installedVanilla, vanilla, 'vanilla');
     signal?.throwIfAborted();
     const release = await downloadRelease(selected, temporary, {signal,log,execute});
     log('Preparing the selected version; incompatible files fail closed.\n');
@@ -95,11 +96,11 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
     bundleId = bundleId.trim();
     if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId)) throw Error('Invalid compiled bundle identifier.');
     const contentRoot = path.join(job, 'personal-content');
-    const stagedContent = path.join(temporary, 'ready-to-move');
+    const stagedContent = path.join(temporary, 'ready-to-copy');
     await stageContent(vanilla, prepared, stagedContent, selected.folder);
     signal?.throwIfAborted();
-    log('Moving verified prepared files out of temporary storage…\n');
-    await moveDirectory(stagedContent, contentRoot);
+    log('Copying clean prepared files; original folders remain unchanged…\n');
+    await copyDirectoryVerified(stagedContent, contentRoot);
     const ipa = path.join(job, 'Ather-game-free-unsigned.ipa');
     await execute('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', payload, ipa], options);
     const receipt = {createdAt: new Date().toISOString(), personalBuild: true, gameContentInIpa: false, bundleId, tModLoader: {tag:release.tag, sha256:release.sha256},

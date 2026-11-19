@@ -6,6 +6,7 @@ const path = require('node:path');
 const {parseVdf, installations} = require('../src/steam.cjs');
 const {assertGameFree, stageContent} = require('../src/pipeline.cjs');
 const {run} = require('../src/process.cjs');
+const {copyCleanGame} = require('../src/clean-content.cjs');
 
 test('reads multiple Steam libraries but accepts only completely installed apps', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
@@ -60,7 +61,7 @@ test('refuses symlinks in game content instead of copying files outside installa
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
   t.after(() => fs.rm(root, {recursive:true, force:true}));
   await fs.mkdir(path.join(root, 'vanilla'));
-  await fs.symlink('/etc', path.join(root, 'vanilla/escape'));
+  await fs.symlink('/etc', path.join(root, 'vanilla/Content'));
   await assert.rejects(stageContent(path.join(root, 'vanilla'), path.join(root, 'prepared'), path.join(root, 'content')), /Symlink/);
 });
 test('IPA archive contains the app but no separately staged game files', {skip: process.platform !== 'darwin'}, async t => {
@@ -78,4 +79,43 @@ test('IPA archive contains the app but no separately staged game files', {skip: 
   assert.equal(await fs.readFile(path.join(unpacked,'Payload/Launcher.app/Launcher'),'utf8'),'app');
   await assertGameFree(path.join(unpacked, 'Payload/Launcher.app'));
   await assert.rejects(fs.access(path.join(unpacked, 'personal-content')));
+});
+test('clean copy excludes personal content at every depth and leaves originals intact', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-clean-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const source=path.join(root,'Steam'), output=path.join(root,'copy');
+  const files = {
+    'Terraria.exe':'game', 'FNA.dll':'framework', 'Content/Images/Tile.xnb':'texture',
+    'Players/player.plr':'player', 'Worlds/world.wld':'world', 'Mods/custom.tmod':'mod',
+    'ResourcePacks/pack.zip':'pack', 'ModConfigs/mod.json':'settings', 'config.json':'personal',
+    'extra-user-folder/notes.txt':'extra', 'Content/Players/hidden.plr':'nested',
+    'Content/ResourcePacks/pack.zip':'nested-pack', 'Content/Images/old.wld.bak':'backup',
+    'Content/Mods/Mod.dll':'nested-mod'
+  };
+  for(const [relative,contents] of Object.entries(files)) {
+    const file=path.join(source,relative); await fs.mkdir(path.dirname(file),{recursive:true}); await fs.writeFile(file,contents);
+  }
+  await copyCleanGame(source,output);
+  for(const [relative,contents] of Object.entries(files)) {
+    assert.equal(await fs.readFile(path.join(source,relative),'utf8'),contents);
+    if(['Terraria.exe','FNA.dll','Content/Images/Tile.xnb'].includes(relative))
+      assert.equal(await fs.readFile(path.join(output,relative),'utf8'),contents);
+    else await assert.rejects(fs.access(path.join(output,relative)));
+  }
+});
+test('both loader versions keep runtime files but exclude mods and worlds', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-clean-loader-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  for(const folder of ['tModLoader','tModLoader-1.3']) {
+    const input=path.join(root,folder), output=path.join(root,folder+'-copy');
+    await fs.mkdir(path.join(input,'Worlds'),{recursive:true});
+    await fs.writeFile(path.join(input,'.ral-tmodloader'),'profile');
+    await fs.writeFile(path.join(input,'LegacyTextureStreaming.dll'),'runtime');
+    await fs.writeFile(path.join(input,'Worlds/save.wld'),'save');
+    await copyCleanGame(input,output,'prepared');
+    assert.equal(await fs.readFile(path.join(output,'LegacyTextureStreaming.dll'),'utf8'),'runtime');
+    await fs.access(path.join(output,'.ral-tmodloader'));
+    await assert.rejects(fs.access(path.join(output,'Worlds')));
+    assert.equal(await fs.readFile(path.join(input,'Worlds/save.wld'),'utf8'),'save');
+  }
 });
