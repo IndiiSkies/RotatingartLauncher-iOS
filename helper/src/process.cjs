@@ -10,12 +10,12 @@ function run(command, args, {cwd, env, signal, log = () => {}} = {}) {
       ...(childEnv.PATH || '').split(':').filter(Boolean), '/opt/homebrew/bin', '/usr/local/bin',
       `${os.homedir()}/.dotnet`, '/usr/bin', '/bin', '/usr/sbin', '/sbin'
     ])].join(':');
-    const child = spawn(command, args, {cwd, env: childEnv, shell: false, detached: process.platform !== 'win32'});
+    const child = spawn(command, args, {cwd, env: childEnv, shell: false, windowsHide:true, detached: process.platform !== 'win32'});
     let forceKill;
     const cancel = () => {
       try {
         if (process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM');
-        else child.kill();
+        else spawn('taskkill.exe',['/pid',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('error',()=>child.kill());
       } catch { /* Process may already have exited. */ }
       forceKill=setTimeout(()=>{
         try {

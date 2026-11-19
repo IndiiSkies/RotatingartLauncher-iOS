@@ -8,12 +8,15 @@
 <div class="buttons"><button id="steam">Open Steam</button><button id="getSteam" class="secondary">Get Steam</button></div>
 <label class="check"><input type="checkbox" id="authenticated"> I have signed into Steam with the account that owns Terraria.</label>
 <div class="buttons"><button id="download" disabled>Install Terraria in Steam</button><button id="check" class="secondary">Check installed files</button></div>
+<div class="buttons"><button id="depot" class="secondary" disabled>Get compatible files in Steam</button><button id="resources" class="text">Choose downloaded Terraria resources</button></div>
+<p class="detail">Windows/Linux: use Get compatible files, paste the copied command into Steam’s console and wait for its download-complete message. This gets the macOS game files needed by the iPhone runtime through your own signed-in Steam account.</p>
 <p id="games" class="detail">Waiting for Terraria to finish installing in Steam.</p><button id="steamFolder" class="text">Choose Steam folder</button><p id="steamPath" class="path"></p></div></section>
-<section><div class="number">02</div><div class="content"><h2>Build your game-free IPA</h2><p>Requires a Mac, Xcode, .NET 10 with the iOS workload, CMake and Ninja. Game files are prepared separately and never placed in the IPA.</p>
-<button id="sourceFolder" class="text">Choose launcher source folder</button><p id="sourcePath" class="path"></p>
+<section><div class="number">02</div><div class="content"><h2>Prepare your launcher</h2><p id="platformHelp">Checking this computer…</p><p>Platform releases include a game-free IPA built on macOS. Your game files are prepared and signed locally; no Mac or Apple credentials are sent to a build server.</p>
+<label id="sourceModeLabel" class="check"><input type="checkbox" id="sourceMode"> Compile from local source instead (macOS developer tools required)</label>
+<button id="sourceFolder" class="text" hidden>Choose launcher source folder</button><p id="sourcePath" class="path" hidden></p>
 <label for="version">tModLoader version</label><select id="version" aria-label="tModLoader version"></select>
 <p class="detail">The selected official GitHub release downloads to the system temporary folder. Terraria is copied there from Steam. Only clean game runtime and Content files are copied into staging. Players, worlds, mods, resource packs and personal settings are excluded; originals stay unchanged.</p>
-<button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button><button id="discard" class="text" hidden>Discard build files</button>
+<button id="build" disabled>Prepare launcher + game files</button><button id="reveal" class="text" hidden>Show game-free IPA</button><button id="discard" class="text" hidden>Discard build files</button>
 <p class="detail">Modern requires the pinned macOS Terraria 1.4.5.6 executable. Legacy validates the required FNA library and Content instead, and uses its own game and save folders.</p></div></section>
 <section><div class="number">03</div><div class="content"><h2>Install, then transfer</h2><p>Connect and trust your iPhone over USB. After Apple sign-in and installation, game files are transferred directly to the app's Documents folder and verified. Keep the launcher closed until transfer completes. Existing game folders and saves stay unchanged.</p>
 <label class="check"><input type="checkbox" id="anisette"> Use isideload's default remote anisette provider for Apple authentication.</label>

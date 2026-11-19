@@ -9,42 +9,21 @@
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
     "test:ui": "electron test/electron-smoke.cjs",
-    "bridge": "cargo build --release --manifest-path sideload/Cargo.toml",
-    "dist": "npm run bridge && electron-builder --mac dir"
+    "bridge": "cargo build --release --locked --manifest-path sideload/Cargo.toml",
+    "dist": "node src/package.cjs",
+    "release:assets": "node src/release-assets.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",
     "electron-builder": "26.18.0"
   },
-  "build": {
-    "appId": "com.ather.helper",
-    "productName": "Ather Helper",
-    "files": [
-      "src/**",
-      "ui/**",
-      "package.json",
-      "README.md",
-      "THIRD_PARTY_NOTICES.md"
-    ],
-    "extraResources": [
-      {
-        "from": "sideload/target/release/ather-sideload",
-        "to": "ather-sideload"
-      },
-      {
-        "from": "../LICENSE",
-        "to": "LICENSE"
-      }
-    ],
-    "mac": {
-      "identity": null,
-      "category": "public.app-category.utilities",
-      "target": [
-        "dir"
-      ]
-    }
-  },
   "overrides": {
     "minimatch": "^11.0.1"
+  },
+  "dependencies": {
+    "bplist-parser": "0.6.0",
+    "plist": "5.1.1",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   }
 }

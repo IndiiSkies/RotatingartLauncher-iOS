@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const {version, downloadRelease, copyDirectoryVerified, ZIP_CHECK} = require('../src/versions.cjs');
-const {run} = require('../src/process.cjs');
+const {version, downloadRelease, copyDirectoryVerified} = require('../src/versions.cjs');
+const {extractZip} = require('../src/archive.cjs');
 async function temporary(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'ather-version-test-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true})); return root;
@@ -37,8 +37,17 @@ test('incomplete release download never reaches archive extraction',async t=>{
   await assert.rejects(downloadRelease(selected,root,{fetcher,execute:async()=>{extracted=true;}}),/Incomplete/);
   assert.equal(extracted,false);await assert.rejects(fs.access(path.join(root,'release.zip.partial')));
 });
-test('archive traversal is rejected before extraction',{skip:process.platform!=='darwin'},async t=>{
-  const root=await temporary(t), archive=path.join(root,'unsafe.zip');
-  await run('/usr/bin/python3',['-c',"import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('../escape','bad'); z.close()",archive]);
-  await assert.rejects(run('/usr/bin/python3',['-c',ZIP_CHECK,archive]),/exited/);
+test('archive traversal is rejected before extraction',async t=>{
+  const root=await temporary(t),archive=path.join(root,'unsafe.zip');
+  const zip=new (require('yazl').ZipFile)();
+  const chunks=[];zip.outputStream.on('data',b=>chunks.push(b));
+  const ended=new Promise(resolve=>zip.outputStream.on('end',resolve));
+  zip.addBuffer(Buffer.from('bad'),'valid.txt');zip.end();await ended;
+  // Keep ZIP header lengths valid while replacing both entry names.
+  const bytes=Buffer.concat(chunks);
+  for(let at=bytes.indexOf('valid.txt');at>=0;at=bytes.indexOf('valid.txt',at+9)) bytes.write('../bad.tx',at);
+  await fs.writeFile(archive,bytes);
+  const output=path.join(root,'extracted');
+  await assert.rejects(extractZip(archive,output),/invalid|Unsafe/i);
+  await assert.rejects(fs.access(output));
 });

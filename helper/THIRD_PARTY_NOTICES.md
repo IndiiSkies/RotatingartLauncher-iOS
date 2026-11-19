@@ -4,6 +4,8 @@ The helper is distributed under the repository's GPLv3 license; retain the paren
 
 - Electron: MIT, https://github.com/electron/electron/blob/main/LICENSE. Its distribution also includes Chromium/Node.js and their notices; preserve Electron's supplied LICENSE/LICENSES.chromium.html files.
 - electron-builder: MIT, https://github.com/electron-userland/electron-builder. Build-time packaging tool.
+- yauzl, yazl, plist and bplist-parser: MIT-licensed ZIP/plist libraries. Their notices are preserved in node_modules and licenses/.
+- The bundled preparation executable includes this repository's GPLv3 preparation code and .NET runtime (MIT with third-party components), Mono.Cecil (MIT) and log4net (Apache-2.0). See licenses/ for the retained license and notice texts. The reusable IPA contains launcher/runtime code, not Terraria game files.
 - isideload: MIT, https://github.com/nab138/isideload. Native signing/installation library also used by https://github.com/nab138/iloader. Integration based on its minimal example. No endorsement is implied and no iLoader branding assets are copied.
 - isideload's transitive Rust dependencies have separate licenses. Preserve their notices and audit the resolved Cargo.lock for release. The top-level MIT license is not a complete transitive dependency clearance.
 - Official Steam client: separately installed by the user, not included in this product. Steam handles authentication and installation under its own agreements.

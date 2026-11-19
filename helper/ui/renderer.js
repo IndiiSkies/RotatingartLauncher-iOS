@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 let busy = false, ready = false, ipaReady = false, promptId;
 function controls() {
   $('download').disabled = busy || !$('authenticated').checked;
+  $('depot').disabled = busy || !$('authenticated').checked;
   $('build').disabled = busy || !ready;
   $('install').disabled = busy || !ipaReady || !$('anisette').checked;
   $('installReason').textContent = busy ? 'Wait for the current operation to finish.'
@@ -10,9 +11,11 @@ function controls() {
     : 'Ready. Connect and trust your iPhone, then start installation.';
   $('discard').hidden = !ipaReady;
   $('discard').disabled = busy;
-  for (const id of ['steam', 'check', 'sourceFolder', 'steamFolder']) $(id).disabled = busy;
+  for (const id of ['steam', 'check', 'sourceFolder', 'steamFolder','resources']) $(id).disabled = busy;
   $('cancel').hidden = !busy;
   $('version').disabled = busy;
+  $('sourceMode').disabled=busy;
+  $('sourceFolder').hidden=!$('sourceMode').checked;$('sourcePath').hidden=!$('sourceMode').checked;
 }
 function append(text) { $('log').textContent = ($('log').textContent + text).slice(-80000); $('log').scrollTop = $('log').scrollHeight; }
 async function action(fn) {
@@ -41,17 +44,19 @@ $('steam').onclick = () => action(() => window.helper.openSteam());
 $('getSteam').onclick = () => action(() => window.helper.link('steam'));
 $('iloader').onclick = () => action(() => window.helper.link('iloader'));
 $('download').onclick = () => action(async () => append(await window.helper.installSteamGames($('authenticated').checked) + '\n'));
+$('depot').onclick = () => action(async()=>append(await window.helper.downloadCompatible($('authenticated').checked)+'\n'));
+$('resources').onclick = () => action(async()=>{const selected=await window.helper.chooseResources();if(selected){ready=true;$('games').textContent='Compatible Terraria resources selected: '+selected;controls();}});
 $('check').onclick = () => action(async () => {
   const games = await window.helper.checkSteam();
-  ready = !!games['105600'];
-  $('games').textContent = `Terraria: ${ready ? 'installed' : 'not ready'} · tModLoader downloads from the selected GitHub release.`;
+  ready = !!games['105600']?.resources;
+  $('games').textContent = `Compatible Terraria files: ${ready ? 'ready' : 'not found — use Get compatible files in Steam'} · tModLoader downloads from GitHub.`;
   controls();
 });
 $('sourceFolder').onclick = () => action(async () => {const state=await window.helper.choose('source');paths(state);if(state.changed) ipaReady = false;controls();});
 $('steamFolder').onclick = () => action(async () => {const state=await window.helper.choose('steam');paths(state);if(state.changed) {ready = false;ipaReady = false;}controls();});
 $('build').onclick = () => action(async () => {
   ipaReady = false; controls(); $('reveal').hidden = true; $('status').textContent = 'Building game-free IPA…';
-  const file = await window.helper.build($('version').value); ipaReady = true; $('reveal').hidden = false;
+  const file = await window.helper.build($('version').value,$('sourceMode').checked); ipaReady = true; $('reveal').hidden = false;
   $('status').textContent = 'IPA ready to sign'; append(file + '\n'); controls();
 });
 $('reveal').onclick = () => window.helper.reveal();
@@ -65,10 +70,13 @@ $('promptForm').onsubmit = event => {
   action(() => window.helper.answer(promptId, value));
 };
 $('version').onchange = () => action(async()=>{await window.helper.discard();controls();});
+$('sourceMode').onchange=()=>action(async()=>{await window.helper.discard();controls();});
 action(async () => {
   const state = await window.helper.state(); paths(state);
   for (const version of state.versions) {
     const option = document.createElement('option'); option.value = version.id; option.textContent = version.label; $('version').append(option);
   }
-  if (state.platform !== 'darwin') $('status').textContent = 'A Mac is required to compile the iOS app'; controls();
+  $('platformHelp').textContent=state.platformHelp;
+  $('sourceModeLabel').hidden=state.platform!=='darwin';
+  controls();
 });

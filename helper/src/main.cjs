@@ -1,7 +1,6 @@
-const {app, BrowserWindow, ipcMain, dialog, shell} = require('electron');
+const {app, BrowserWindow, ipcMain, dialog, shell, clipboard} = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const os = require('node:os');
 const {pathToFileURL} = require('node:url');
 const {spawn} = require('node:child_process');
 const readline = require('node:readline');
@@ -10,11 +9,14 @@ const {buildPersonalIpa} = require('./pipeline.cjs');
 const {VERSIONS, version} = require('./versions.cjs');
 const {pruneBuilds} = require('./cleanup.cjs');
 const {isSource, resolveSource} = require('./source.cjs');
+const {steamRoot:findSteamRoot,signerName,platformHelp,resourcesIn}=require('./platform.cjs');
 let window, busy = false, controller, bridge, pendingPrompt, build, installedTarget, activeOperation;
 let quitting = false, closing = false;
 if (!app.requestSingleInstanceLock()) app.exit(0);
 let source = '';
-let steamRoot = path.join(os.homedir(), 'Library/Application Support/Steam');
+let steamRoot;
+let resources;
+const runtimeRoot=app.isPackaged?path.join(process.resourcesPath,'runtime'):path.resolve(__dirname,'../runtime');
 const page = pathToFileURL(path.join(__dirname, '../ui/index.html')).href;
 const emit = (type, value) => { if (window && !window.isDestroyed()) window.webContents.send('event', {type, value}); };
 const log = text => emit('log', text);
@@ -37,12 +39,12 @@ async function discardBuild() {
 }
 function signAndInstall(transferOnly = false) {
   return new Promise((resolve, reject) => {
-    const binary = app.isPackaged ? path.join(process.resourcesPath, 'ather-sideload') :
-      path.resolve(__dirname, '../sideload/target/release/ather-sideload');
+    const binary = app.isPackaged ? path.join(process.resourcesPath, signerName()) :
+      path.resolve(__dirname, '../sideload/target/release',signerName());
     const args = transferOnly ? ['transfer', build.contentRoot, installedTarget.bundleId, installedTarget.deviceId] :
       ['install', build.ipa, build.contentRoot, build.bundleId];
     const signerTemp=path.join(path.dirname(build.ipa),'signer-temp');
-    bridge = spawn(binary, args, {stdio: ['pipe', 'pipe', 'pipe'], shell: false,
+    bridge = spawn(binary, args, {stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide:true,
       env:{...process.env,TMPDIR:signerTemp,TMP:signerTemp,TEMP:signerTemp}});
     let installed = false;
     const lines = readline.createInterface({input: bridge.stdout});
@@ -83,6 +85,7 @@ async function chooseSource() {
   return true;
 }
 app.whenReady().then(async () => {
+  steamRoot=await findSteamRoot();
   let saved;
   try {saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'source-path.json'),'utf8')).source;} catch {}
   source = await resolveSource({saved, executable:app.getPath('exe'), development:app.isPackaged ? undefined : path.resolve(__dirname,'../..')});
@@ -92,7 +95,7 @@ app.whenReady().then(async () => {
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.loadURL(page);
-  handle('state', () => ({source, steamRoot, platform: process.platform, versions: VERSIONS,
+  handle('state', () => ({source, steamRoot, platform: process.platform, platformHelp:platformHelp(), versions: VERSIONS,
     buildReady: !!build, versionId: build?.versionId}));
   handle('choose', async kind => {
     if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
@@ -108,8 +111,23 @@ app.whenReady().then(async () => {
     return {source, steamRoot, changed};
   });
   handle('steam-open', async () => {
-    if (process.platform !== 'darwin') throw Error('This build helper currently requires macOS.');
     await shell.openExternal('steam://open/main');
+  });
+  handle('steam-depot',async acknowledged=>{
+    if(busy) throw Error('Another operation is running.');
+    if(acknowledged!==true) throw Error('Sign into the official Steam client first.');
+    clipboard.writeText('download_depot 105600 105603');
+    await shell.openExternal('steam://open/console');
+    return 'Copied: download_depot 105600 105603. Paste it into Steam’s console and press Enter. Steam checks your signed-in account and ownership. Wait for Depot download complete, then Check installed files. Original installations are unchanged.';
+  });
+  handle('resources',async()=>{
+    if(busy) throw Error('Another operation is running.');
+    const result=await dialog.showOpenDialog(window,{properties:['openDirectory'],title:'Choose the downloaded macOS Terraria depot or Contents/Resources folder'});
+    if(result.canceled) return;
+    const selected=await resourcesIn(result.filePaths[0]);
+    if(!selected) throw Error('Choose the macOS Steam resources containing Terraria.exe, FNA.dll and Content. Windows XNA game files are not compatible with this runtime.');
+    await discardBuild();resources=selected;
+    return resources;
   });
   handle('steam-install', async acknowledged => {
     if (busy) throw Error('Another operation is running.');
@@ -119,16 +137,22 @@ app.whenReady().then(async () => {
     await shell.openExternal('steam://install/105600');
     return 'Complete Terraria installation in Steam. The selected tModLoader release will download from GitHub into temporary storage during preparation.';
   });
-  handle('steam-check', () => installations(steamRoot));
-  handle('build', versionId => exclusive(async () => {
+  handle('steam-check', async () => {
+    const games=await installations(steamRoot);
+    if(resources) games['105600']={directory:resources,resources,buildId:'Selected Steam resources'};
+    return games;
+  });
+  handle('build', (versionId,compileSource=false) => exclusive(async () => {
     version(versionId);
-    if (!await isSource(source) && !await chooseSource()) throw Error('Build cancelled. Select the launcher source folder in step 2 to continue.');
+    if(typeof compileSource!=='boolean' || (compileSource && process.platform!=='darwin')) throw Error('Source compilation requires macOS/Xcode. Use the included game-free app on Windows/Linux.');
+    if(compileSource && !await isSource(source) && !await chooseSource()) throw Error('Build cancelled. Choose the iOS source folder.');
     await discardBuild();
     controller = new AbortController();
     try {
       const games = await installations(steamRoot);
+      if(resources) games['105600']={directory:resources,resources,buildId:'Selected Steam resources'};
       build = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
-        steam: games, versionId, log, signal: controller.signal});
+        steam: games, versionId, runtimeRoot, preferSource:compileSource, log, signal: controller.signal});
       return build.ipa;
     } catch(error) {await discardBuild();throw error;}
     finally { controller = undefined; }

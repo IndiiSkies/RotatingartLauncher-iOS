@@ -29,6 +29,11 @@ app.on('web-contents-created', (_event, contents) => {
       assert.equal(state.state.platform, process.platform);
       assert.deepEqual(state.versions, ['modern','legacy']);
       assert.deepEqual(failures, []);
+      // Exercise the actual Electron Node runtime's XML/binary plist loading,
+      // not only the system Node version used by unit tests.
+      const bundledIpa=path.resolve(__dirname,'../runtime/launcher.ipa');
+      try {await fs.access(bundledIpa);assert.match((await require('../src/archive.cjs').readIpa(bundledIpa)).bundleId,/\./);}
+      catch(error) {if(error.code!=='ENOENT') throw error;}
       console.log('Electron UI loaded; isolated preload works; install/build are correctly gated.');
       try {
         const image = await contents.capturePage();

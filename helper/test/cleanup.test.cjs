@@ -17,7 +17,7 @@ test('cleanup removes generated jobs and owned temp files, preserving unrelated 
   t.after(()=>fs.rm(temporary,{recursive:true,force:true}));
   await registerTemporary(job,temporary);await fs.writeFile(path.join(temporary,'download.zip'),'archive');
   const original=path.join(userData,'Steam');await fs.mkdir(original);await fs.writeFile(path.join(original,'save.wld'),'keep');
-  await fs.symlink(original,path.join(root,'personal-link'));
+  await fs.symlink(original,path.join(root,'personal-link'),process.platform==='win32'?'junction':'dir');
   await fs.mkdir(path.join(root,'personal-unrecognized'));await fs.writeFile(path.join(root,'personal-unrecognized/user.txt'),'keep');
   await pruneBuilds(userData);
   await assert.rejects(fs.access(job));await assert.rejects(fs.access(temporary));
@@ -29,7 +29,7 @@ test('cleanup removes generated jobs and owned temp files, preserving unrelated 
 test('cleanup never follows a symlink used as the build root',async t=>{
   const userData=await fixture(t),original=path.join(userData,'source');
   await fs.mkdir(original);await fs.writeFile(path.join(original,'project'),'keep');
-  await fs.symlink(original,path.join(userData,'personal-builds'));
+  await fs.symlink(original,path.join(userData,'personal-builds'),process.platform==='win32'?'junction':'dir');
   await assert.rejects(pruneBuilds(userData),/linked build root/);
   assert.equal(await fs.readFile(path.join(original,'project'),'utf8'),'keep');
 });
@@ -63,6 +63,7 @@ test('successful build discards intermediates; final cleanup removes IPA and con
       const prepared=args.at(-1);await fs.mkdir(prepared,{recursive:true});await fs.writeFile(path.join(prepared,'tModLoader.Legacy.exe'),'prepared');
     } else if(command==='/bin/bash') {
       const app=path.join(options.cwd,'bin/Release/net10.0-ios/ios-arm64/Launcher.app');await fs.mkdir(app,{recursive:true});await fs.writeFile(path.join(app,'Launcher'),'app');
+      await fs.writeFile(path.join(app,'Info.plist'),require('plist').build({CFBundleIdentifier:'com.ather.test'}));
     } else if(command==='/usr/libexec/PlistBuddy') options.log('com.ather.test\n');
     else if(command==='/usr/bin/ditto') await run(command,args,options);
   };

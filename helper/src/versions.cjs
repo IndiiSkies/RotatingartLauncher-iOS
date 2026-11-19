@@ -4,7 +4,7 @@ const {createHash, randomUUID} = require('node:crypto');
 const {Readable, Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const {createWriteStream} = require('node:fs');
-const {run} = require('./process.cjs');
+const {extractZip} = require('./archive.cjs');
 const VERSIONS = Object.freeze([
   {id: 'modern', label: 'tModLoader 2026.03.3.0', tag: 'v2026.03.3.0', asset: 'tModLoader.zip', folder: 'tModLoader', entry: 'tModLoader.dll'},
   {id: 'legacy', label: 'tModLoader 1.3 Legacy · v0.11.8.11', tag: 'v0.11.8.11', asset: 'tModLoader.Mac.v0.11.8.11.zip', folder: 'tModLoader-1.3', entry: 'tModLoader.exe'}
@@ -14,7 +14,7 @@ function version(id) {
   if (!selected) throw Error('Choose a supported tModLoader version.');
   return selected;
 }
-async function downloadRelease(selected, temporary, {signal, log = () => {}, fetcher = fetch, execute = run} = {}) {
+async function downloadRelease(selected, temporary, {signal, log = () => {}, fetcher = fetch} = {}) {
   // All URLs come from this fixed repository and allowlisted release/asset pairs.
   selected = version(selected.id);
   const response = await fetcher(`https://api.github.com/repos/tModLoader/tModLoader/releases/tags/${selected.tag}`,
@@ -47,27 +47,12 @@ async function downloadRelease(selected, temporary, {signal, log = () => {}, fet
     await fs.rename(partial, archive);
     const extracted = path.join(temporary, 'release');
     await fs.mkdir(extracted);
-    // Validate entries before extraction: disallow traversal, symlinks, duplicate
-    // case-folded paths and excessive expanded size. Python is part of Xcode's
-    // developer tools; a missing interpreter fails before extraction.
-    await execute('/usr/bin/python3', ['-c', ZIP_CHECK, archive], {signal, log});
-    await execute('/usr/bin/ditto', ['-x','-k',archive,extracted], {signal, log});
+    await extractZip(archive,extracted,{signal});
     const roots = await findRoots(extracted, selected.entry);
     if (roots.length !== 1) throw Error('Selected release has an unexpected layout.');
     return {directory:roots[0], tag:selected.tag, sha256:digest};
   } finally {await fs.rm(partial, {force:true});}
 }
-const ZIP_CHECK = `import sys,zipfile,pathlib,stat
-seen=set(); total=0
-with zipfile.ZipFile(sys.argv[1]) as z:
- for e in z.infolist():
-  p=pathlib.PurePosixPath(e.filename)
-  if p.is_absolute() or '..' in p.parts or '\\\\' in e.filename or ':' in e.filename or stat.S_ISLNK(e.external_attr >> 16): raise ValueError('Unsafe archive entry')
-  key=str(p).casefold()
-  if key in seen: raise ValueError('Duplicate archive path')
-  seen.add(key); total+=e.file_size
-  if total>2147483648 or len(seen)>100000: raise ValueError('Archive too large')
-`;
 async function findRoots(root, entry) {
   const result = [];
   for (const item of await fs.readdir(root, {withFileTypes:true})) {
@@ -106,4 +91,4 @@ async function copyDirectoryVerified(source, destination) {
     // job is separate from copying and never applies to Steam installations.
   } finally {await fs.rm(staging,{recursive:true,force:true});}
 }
-module.exports = {VERSIONS, version, downloadRelease, copyDirectoryVerified, ZIP_CHECK};
+module.exports = {VERSIONS, version, downloadRelease, copyDirectoryVerified};

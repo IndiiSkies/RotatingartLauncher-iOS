@@ -4,3 +4,5 @@ sideload/target/
 *.ipa
 *.app/
 .DS_Store
+runtime/
+runtime-native-partial/

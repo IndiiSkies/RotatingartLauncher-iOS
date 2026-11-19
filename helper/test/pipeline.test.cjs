@@ -61,7 +61,8 @@ test('refuses symlinks in game content instead of copying files outside installa
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-test-'));
   t.after(() => fs.rm(root, {recursive:true, force:true}));
   await fs.mkdir(path.join(root, 'vanilla'));
-  await fs.symlink('/etc', path.join(root, 'vanilla/Content'));
+  await fs.mkdir(path.join(root,'outside'));
+  await fs.symlink(path.join(root,'outside'), path.join(root, 'vanilla/Content'),process.platform==='win32'?'junction':'dir');
   await assert.rejects(stageContent(path.join(root, 'vanilla'), path.join(root, 'prepared'), path.join(root, 'content')), /Symlink/);
 });
 test('IPA archive contains the app but no separately staged game files', {skip: process.platform !== 'darwin'}, async t => {

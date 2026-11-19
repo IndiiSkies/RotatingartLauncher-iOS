@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const {resourcesIn}=require('./platform.cjs');
 
 // Steam remains the downloader and authentication authority. Never parse saved
 // credentials or treat a loginusers.vdf entry as proof of a live login.
@@ -40,6 +41,14 @@ async function installations(steamRoot) {
       if (!(await fs.stat(directory)).isDirectory()) continue;
       found[id] = {directory, buildId: state.buildid || 'unknown'};
     } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  }
+  // The compatibility runtime consumes the macOS depot on every host OS.
+  // Steam's console downloads it locally after authenticating the user.
+  if(found['105600']) found['105600'].resources=await resourcesIn(found['105600'].directory);
+  for(const root of roots) {
+    if(found['105600']?.resources) break;
+    const depot=await resourcesIn(path.join(root,'steamapps/content/app_105600/depot_105603'));
+    if(depot) {found['105600']={directory:path.join(root,'steamapps/content/app_105600/depot_105603'),resources:depot,buildId:'Steam macOS depot 105603'};break;}
   }
   return found;
 }

@@ -1,10 +1,56 @@
 # Ather Desktop Helper
 
-Electron desktop companion for the current iOS launcher source tree. **macOS only for compilation**: Windows Steam files do not match this repository's preparation tool, and compiling the iOS app requires Xcode. This is a local build-install-transfer workflow. The IPA contains no game payload; games travel separately over USB. No payment implementation is included.
+Electron companion for macOS, Windows and Linux. Platform releases include a **game-free iOS IPA**, a self-contained game preparation tool, and the native Apple signing/USB bridge. End users do not need Xcode, Rust, Node.js or .NET. The iOS app is built once on a Mac by the maintainer; game preparation, Apple authentication, signing and transfer happen locally on the user's desktop.
 
-## Run
+Both supported profiles remain available: tModLoader **2026.03.3.0** and **1.3 Legacy v0.11.8.11**. No payment system is included.
 
-Install Node.js, Rust, Xcode with its selected command-line tools, .NET 10 SDK with the iOS workload, CMake and Ninja. Install the official macOS Steam client and sign in with the user's own account.
+## User setup
+
+- **macOS:** open the Mac helper. USB support is included in macOS. Source compilation is optional and requires Xcode, the .NET 10 SDK/iOS workload, CMake and Ninja.
+- **Windows:** install Apple's device drivers (iTunes/Apple Mobile Device Support), then run the helper installer. Unlock the phone, connect it over USB, and accept Trust This Computer. The Windows package contains Windows executables, not Mac binaries.
+- **Linux:** use the AppImage or Debian package. Install/start `usbmuxd` and your distribution's iPhone USB/udev support; enable a working desktop keyring/Secret Service for signing credentials. Unlock/trust the phone. AppImages may require FUSE, or can be run with `--appimage-extract-and-run`. Native Linux runtime/GUI system dependencies still apply.
+
+The native builds target the architecture of their build runner. The supplied workflow creates Windows/Linux x64 packages and a Mac package for its runner architecture. This does not imply support for obsolete operating systems or every CPU architecture.
+
+## Steam and compatible game files
+
+1. Sign into the **official Steam desktop client** with the account that owns Terraria. The helper never collects Steam credentials, supplies anonymous access, or implements a Steam network client.
+2. The current mobile compatibility code consumes the **macOS Terraria depot on every desktop OS**. A normal Windows Terraria installation uses different framework binaries and cannot simply replace these files.
+3. On Windows/Linux, click **Get compatible files in Steam**. The helper copies `download_depot 105600 105603` to the clipboard and opens Steam's console. Paste the command and press Enter. Steam performs authentication, ownership enforcement and downloading. Wait for Steam's **Depot download complete** message before checking files. There is no automated console injection.
+4. **Check installed files** looks in Steam libraries and `steamapps/content/app_105600/depot_105603`. Alternatively choose the downloaded depot folder or its `Terraria.app/Contents/Resources` directory. Custom Steam roots can be selected. Linux discovery includes normal and Flatpak Steam paths; Windows checks the standard Program Files locations.
+5. A normal complete macOS installation can be used directly. Steam installations/download directories are never moved, modified or deleted by the helper.
+
+The console download location is controlled by Steam. The helper copies the required resources into its own private system-temp job rather than changing Steam's library configuration. A detected depot directory alone is not proof of a completed download: wait for Steam's completion message. Steam may refuse unavailable content; the helper does not override that refusal.
+
+Modern still requires the exact pinned macOS Terraria executable hash. Legacy validates its pinned loader executable plus the required FNA.dll hash and Content, not the unrelated vanilla executable; a newer vanilla executable by itself does not block Legacy. Legacy's own content overlays the copied vanilla assets and its output is self-contained. Unsupported versions fail closed.
+
+## Prepare, sign and transfer
+
+Select a profile and choose **Prepare launcher + game files**. The exact official tModLoader GitHub release is downloaded to `os.tmpdir()` and validated before extraction. ZIP handling is implemented in JavaScript on all desktops; Python, ditto and PlistBuddy are not needed for the normal packaged workflow. Unsafe paths, symlinks, Windows device names, oversized archives and duplicate case-insensitive paths are rejected.
+
+The helper verifies its bundled IPA/preparation checksums and platform runtime ID. It runs the self-contained native preparation executable against local copies, then copies only clean output into an owned job. The IPA contains no game payload. On Mac, the optional **Compile from local source** checkbox instead builds the IPA with Xcode; choose the checkout containing `RotatingArtLauncher.iOS.csproj` and `scripts/build-ios.sh`.
+
+In step 3, acknowledge the authentication provider and start installation. The native signer uses `isideload`, the library used by iLoader, to authenticate with Apple, handle two-factor verification, select a team, sign and install on the selected USB device. Certificate revocation requires an explicit selection. Apple account limits, signature expiration and Developer Mode requirements still apply.
+
+Game files are then uploaded separately to that same app/device through House Arrest/AFC. Files are staged outside Games and read back in chunks for SHA-256 verification. Only completely verified folders are renamed into Documents/Games. Modern installs Terraria + tModLoader; Legacy installs only tModLoader-1.3. Existing game folders are skipped, and saves/mods/worlds are not overwritten. Keep the launcher closed until transfer finishes. The two game folders are published separately, not as one atomic pair.
+
+## Clean copies and cleanup
+
+Only Content and explicitly allowed vanilla runtime files are copied from an installation. Unknown root folders/files, personal settings, Players, Worlds, Mods, ModConfigs, ResourcePacks, saves, logs, screenshots and backups are excluded. Player/world/mod/map/backup file extensions are excluded at every depth. Prepared loader outputs retain managed runtime files, their profile marker, Content and Libraries. Required-content symlinks are rejected. All original files, including excluded files, remain unchanged.
+
+This is an allowlist/exclusion policy, not a Steam depot file-manifest audit. It cannot distinguish a user-modified texture stored at the same path as an official texture. Use Steam's file verification if pristine asset bytes are required.
+
+Source snapshots, compiler output, download archives and unpacked Payload directories are removed after preparation. The personal IPA/content job remains only while waiting for installation. Success, failure, cancellation, discard, a new selection/build, or quitting removes the pending local job and isolated signer temp files. Failures require rebuilding. Recognized older/crashed jobs are cleaned on launch. Force-kill/power loss cleanup happens on the next launch. Shipped reusable runtime files, source checkouts, original Steam files, dependency caches, certificates and installed phone games are not deleted. Interrupted USB staging on the phone can be removed manually through Files; desktop cleanup does not sweep device storage.
+
+## Credentials
+
+Apple passwords travel over local pipes, never shell arguments, environment variables or log files. Passwords are not persisted by the helper. Signing material uses the OS keyring. The UI discloses `isideload`'s default **remote anisette provider** and requires acknowledgment before authentication. This is not an Apple-hosted sign-in web page. No Apple credentials or personal game files are sent to a build server. Unknown native diagnostics are suppressed to avoid exposing account data.
+
+The signing library is pinned to `326e56229d0727cb6e7b34c8cf03e37e2cd3e17d`. No iLoader GUI or branding is embedded. See THIRD_PARTY_NOTICES.md.
+
+## Development and packaging
+
+For development install Node.js, Rust and .NET 10 SDK, then:
 
 ```sh
 cd helper
@@ -13,41 +59,26 @@ npm run bridge
 npm start
 ```
 
-`npm test` exercises Steam library parsing, partial-download rejection, game-free archive separation and source preservation; `cargo test --manifest-path sideload/Cargo.toml` tests transfer interruption and existing-game preservation. `npm run test:ui` launches a real Electron renderer and verifies preload access and action gating without logging into accounts. `npm run dist` builds the native signer and an unpacked Electron Mac app; automatic desktop certificate discovery is disabled. Release signing/notarization of the desktop app is a separate deployment step. The packaged helper detects a surrounding launcher checkout when launched from helper/dist, or restores the last valid selected source folder. Otherwise the Build action opens a folder picker. Choose the project root containing RotatingArtLauncher.iOS.csproj and scripts/build-ios.sh; the selection is validated and remembered. Source is never assumed to live inside the helper app bundle. The desktop app does not bundle the checkout or any game content.
+The normal app requires runtime assets in `helper/runtime`. Generate these **on macOS** with Xcode, the iOS workload, CMake and Ninja:
 
-## Actual flow
+```sh
+npm run release:assets
+```
 
-1. **Steam:** Open the genuine Steam client, sign in there, then acknowledge sign-in in the helper. The helper requests installation of Terraria (105600) using a fixed Steam URI. Steam handles login, licenses and download access. The acknowledgment is not a session-verification mechanism. The helper never reads Steam passwords or session tokens and does not download game depots itself. Steam installs Terraria into its own library; the helper does not redirect that download, change Steam's library configuration, move its files, or alter the installation.
-2. **Choose a supported tModLoader release:** Select modern **2026.03.3.0** or **1.3 Legacy v0.11.8.11**. The exact allowlisted official GitHub release is downloaded into a private job directory under `os.tmpdir()` (the operating system's temp folder, not a literal root `/temp`). Downloads are streamed, size-checked, checked against GitHub's SHA-256 digest when available, and archives are checked for unsafe paths before extraction. Terraria is copied from Steam to that temporary job using a clean-copy allowlist. Modern requires the pinned macOS Steam Terraria 1.4.5.6 executable. Legacy does not execute or patch vanilla Terraria.exe: it validates the supported FNA.dll SHA-256 and requires Terraria Content, then overlays the pinned Legacy release assets. A newer vanilla executable alone therefore does not block Legacy; changed FNA versions still fail closed. Other tModLoader releases are not offered because there are no compatible preparation profiles for them yet. Source Steam manifests must indicate a completed installation.
-3. **Build without game content:** Snapshot the chosen source checkout, run the existing preparation tool on local copies, and compile an unsigned device app using `scripts/build-ios.sh`. The app is checked for known embedded game payload paths/names before packaging. No game files are merged into it. Prepared files are copied and verified into a separate `personal-content` folder outside Payload. Modern contains `Terraria` plus `tModLoader`; Legacy contains only the self-contained `tModLoader-1.3` folder, without an unrelated vanilla executable. No source directory is moved or removed by the copy operation; only the helper-owned temporary job is cleaned up at the end. A receipt records the game-free IPA hash and source Steam build IDs. The preparation tool still validates exact supported versions.
-4. **Apple authentication and installation:** A Rust subprocess uses `isideload`, the signing library used by iLoader. It selects a USB-connected device, prompts for Apple credentials/2FA and team, signs the game-free app and installs it. Certificate revocation requires explicit selection. Unlock and trust the device and enable Developer Mode when iOS requests it. Signing limits and expiry depend on the Apple account.
-5. **Separate USB content transfer:** Immediately after installation, the same selected device and actual signed bundle identifier are used to access the app's file-sharing Documents directory through House Arrest/AFC. Keep the app closed while transferring. Local files are checked for unsafe paths and symlinks, uploaded to a fresh `.ather-transfer-*` staging directory, and read back in bounded chunks for SHA-256 verification. Only fully verified game folders are renamed into `Documents/Games`. Existing game folders are skipped entirely; no player/world/mod folders are overwritten or deleted. The app reads its library when opened, without needing a bundled-game bootstrap.
-6. **Automatic cleanup:** Successful compilation immediately removes the copied source tree, native/.NET build outputs and unpacked Payload. The IPA and clean content remain only while waiting for step 3. Completing, failing or cancelling signing/transfer removes that entire local job, including the signer's isolated temporary files. A failed installation now requires rebuilding instead of retaining retry files. **Discard build files**, selecting another version/source, starting a new build or closing the helper also deletes the pending job. Quit waits for active work to stop before cleanup. Only one helper instance may run at a time.
+This builds a game-free IPA and a portable .NET preparation tool. It does not use Steam or include any Terraria/tModLoader game binaries. Copy/download this runtime artifact to each desktop build machine, then run:
 
-On launch, recognized generated jobs left by crashes or older helper versions are removed, along with their registered download temp directories. Force-killing the process or losing power cannot run cleanup at that instant; cleanup occurs on the next launch. Cleanup refuses linked build roots/jobs and never targets source checkouts, Steam installations, game saves, unrelated temp folders, system dependency caches or stored signing certificates. Desktop cleanup does not delete games already installed on the phone.
+```sh
+npm run dist
+```
 
-## Clean copy policy
+Packaging publishes the preparation tool as a self-contained executable for the current OS/architecture, updates its checksums/runtime ID, builds the native Rust bridge, and creates a Mac app, Windows NSIS installer, or Linux AppImage/deb. Native executables must be built on their matching OS. Missing runtime assets stop packaging instead of producing an incomplete application. Public-release code signing/notarization is separate; Mac automatic certificate discovery is disabled.
 
-For staging inputs, only `Content` and explicitly allowed vanilla runtime files (including Terraria.exe, FNA.dll and required companion assemblies) are copied from the original installation. Unrecognized root folders/files, personal settings, screenshots and caches are not swept into the copy. Prepared loader outputs retain their managed runtime files, profile marker, Content and Libraries.
+`.github/workflows/helper.yml` builds the shared runtime on a macOS runner, then builds/tests/packages on macOS, Windows and Linux runners. It uploads artifacts; it does not publish releases or use user accounts. Trigger it through GitHub Actions once this repository is hosted there. Windows/Linux installers cannot be produced here simply by relabeling the Mac signer.
 
-At every depth the copy excludes Players, Worlds, Mods, ModConfigs, ResourcePacks, saves, logs, screenshots and backups, plus player/world/mod/map/backup file extensions. Originals, including excluded files, remain unchanged. Required content symlinks are rejected; copies never follow links outside the source tree. Verified publication copies to a unique destination-side staging directory, compares tree hashes, then renames only that newly created copy into place. Existing destinations are not replaced.
+## Verification and remaining limits
 
-This is a runtime/content allowlist plus personal-data exclusions, not a Steam depot file-manifest audit. It cannot identify a user-modified texture that replaces an official file at the same Content path. For pristine asset bytes, verify Terraria's files through the official Steam client before setup.
+`npm test` covers archive safety, platform paths/plans, clean copies, source selection and cleanup. `cargo test --locked --manifest-path sideload/Cargo.toml` covers USB transfer staging/path logic, interruption and existing-game preservation without accounts/hardware. `npm run test:ui` exercises a real Electron renderer. Linux CI uses Xvfb.
 
-## Credentials and authentication services
+Local validation has built the real iOS IPA and published preparation tool, exercised the portable/bundled workflow with real Legacy/Steam resources, and built the Mac helper. Windows/Linux command plans are covered by host-independent tests; native installer and physical USB validation require those hosts. Their CI workflow is provided but has not been executed from this local repository.
 
-Apple credentials travel only through local process pipes, never shell arguments, environment variables or log files. The helper does not persist the password. isideload uses system keyring storage for its signing material. The UI explicitly requires acknowledgment of isideload's default **remote anisette provider** before starting Apple authentication. This is a third-party authentication dependency, not an Apple-hosted sign-in web page. Review/pin its configuration before a production release. Unknown signer diagnostics are suppressed rather than exposing account data. Build output is visible in memory, not written to a helper log file.
-
-The signer is based on the MIT-licensed isideload minimal example and pinned to commit `326e56229d0727cb6e7b34c8cf03e37e2cd3e17d`. No iLoader GUI, name, logos or media are embedded. See THIRD_PARTY_NOTICES.md.
-
-## Outputs and limitations
-
-Pending output lives under Electron's userData directory in `personal-builds/personal-*`. **Show game-free IPA** reveals the archive until installation finishes. Builds and content do not persist after closing the helper, and are no longer restored across restarts. **Discard build files** removes the pending output without installing it. Preferences such as the selected source checkout remain.
-
-Only helper-created files are deleted. Original Steam files, personal saves, mods and resource packs remain unchanged. Cleanup failures are reported rather than silently ignored; if disk permissions or locks prevent removal, the next launch retries recognized jobs. Interrupted USB staging on the phone remains separate from playable game folders and can be removed through Files; this desktop cleanup policy does not sweep device storage.
-
-No device serial lock, destructive game invalidation or encryption is added. Separating content prevents sharing the IPA from also sharing Terraria, but does not stop a user copying their Documents files. Existing phone game folders are preserved even when a new build contains newer content. For intentional game updates, back up saves and manage old game folders explicitly.
-
-The current launcher preparation includes existing offline/mobile compatibility patches. This helper does not add new Steam authentication bypasses, but those existing patches require their own review; wrapping them in a desktop workflow is not legal clearance. Separate USB transfer avoids shipping game files with the desktop product or IPA but does not resolve GPL/FNA compatibility, Terraria license terms, Apple distribution requirements or commercial permissions. No payment gate or legal clearance is included.
-
-Full Steam login/download, Xcode compilation against supported real game files, Apple authentication, signing and physical-device installation/content transfer require user accounts/hardware and must be validated end-to-end before distribution. Unit tests alone do not establish those results.
+Existing mobile/offline game patches, dependency licensing, game/Steam terms, Apple distribution and commercial permissions remain separate review questions. This helper is not a legal-clearance mechanism.
