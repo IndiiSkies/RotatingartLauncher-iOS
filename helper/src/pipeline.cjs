@@ -5,6 +5,7 @@ const os = require('node:os');
 const {version, downloadRelease, copyDirectoryVerified} = require('./versions.cjs');
 const {copyCleanGame} = require('./clean-content.cjs');
 const {isSource} = require('./source.cjs');
+const {registerTemporary,cleanTemporary,removeJob} = require('./cleanup.cjs');
 const {createHash} = require('node:crypto');
 const {createReadStream} = require('node:fs');
 
@@ -38,7 +39,7 @@ async function stageContent(vanilla, prepared, contentRoot, folder = 'tModLoader
   if (!['tModLoader','tModLoader-1.3'].includes(folder)) throw Error('Invalid loader folder.');
   await copyCleanGame(prepared, path.join(contentRoot, folder), 'prepared');
 }
-async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern', log, signal, execute = run}) {
+async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern', log, signal, execute = run, download = downloadRelease}) {
   if (process.platform !== 'darwin') throw Error('Compiling this iOS project requires macOS with Xcode. Windows/Linux builds are not supported.');
   const relativeOutput = path.relative(source, outputRoot);
   if (!relativeOutput || (!relativeOutput.startsWith('..' + path.sep) && !path.isAbsolute(relativeOutput)))
@@ -61,8 +62,10 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
   }
   await fs.mkdir(outputRoot, {recursive: true});
   const job = await fs.mkdtemp(path.join(outputRoot, 'personal-'));
-  let temporary;
+  let temporary, completed = false;
   const work = path.join(job, 'source');
+  try {
+  await fs.writeFile(path.join(job,'.ather-owned-job'),'ather-helper');
   log('Copying launcher source into an isolated build directory…\n');
   // No source checkout mutation, credentials, cached builds, personal game
   // content or helper dependency tree are copied into the build snapshot.
@@ -71,15 +74,15 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
     return !relative.split(path.sep).some(p => ['.git', '.artifacts', 'bin', 'obj', 'helper', 'node_modules', 'dist'].includes(p));
   }});
   signal?.throwIfAborted();
-  try {
     temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'ather-download-'));
     await fs.chmod(temporary,0o700);
+    await registerTemporary(job,temporary);
     const vanilla = path.join(temporary, 'Terraria');
     const prepared = path.join(temporary, selected.folder + '-prepared');
     log('Copying Terraria from the Steam library into the temporary job…\n');
     await copyCleanGame(installedVanilla, vanilla, 'vanilla');
     signal?.throwIfAborted();
-    const release = await downloadRelease(selected, temporary, {signal,log,execute});
+    const release = await download(selected, temporary, {signal,log,execute});
     log('Preparing the selected version; incompatible files fail closed.\n');
     await execute('dotnet', ['run', '--project', path.join(work, 'scripts/prepare-tmodloader'), '-c', 'Release', '--',
       ...(selected.id === 'legacy' ? ['--legacy'] : []), release.directory, vanilla, prepared], {...options, cwd: work});
@@ -116,13 +119,14 @@ async function buildPersonalIpa({source, outputRoot, steam, versionId = 'modern'
       steamBuilds: Object.fromEntries(Object.entries(steam).map(([id, game]) => [id, game.buildId])),
       ipaSha256: await hash(ipa), signing: 'unsigned; sign game-free IPA, install, then transfer personal content over USB'};
     await fs.writeFile(path.join(job, 'receipt.json'), JSON.stringify(receipt, null, 2));
-    log('Game-free IPA and separate personal content ready.\n');
+    await fs.rm(work,{recursive:true,force:true});
+    await fs.rm(path.join(job,'package'),{recursive:true,force:true});
+    completed = true;
+    log('Build intermediates removed. IPA and game content are ready for step 3.\n');
     return {ipa, contentRoot, bundleId, versionId};
-  } catch (e) {
-    await fs.writeFile(path.join(job, 'FAILED.txt'), 'Build failed. Partial output must not be installed.\n');
-    throw e;
   } finally {
-    if (temporary) await fs.rm(temporary,{recursive:true,force:true});
+    try {await cleanTemporary(job);}
+    finally {if (!completed) await removeJob(outputRoot,job);}
   }
 }
 module.exports = {buildPersonalIpa, assertGameFree, stageContent, copyTree, hash};

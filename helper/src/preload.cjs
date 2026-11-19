@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('helper', {
   checkSteam: () => ipcRenderer.invoke('steam-check'),
   build: versionId => ipcRenderer.invoke('build', versionId),
   install: acknowledged => ipcRenderer.invoke('install', acknowledged),
-  transfer: () => ipcRenderer.invoke('transfer'),
+  discard: () => ipcRenderer.invoke('discard'),
   answer: (id, value) => ipcRenderer.invoke('answer', id, value),
   cancel: () => ipcRenderer.invoke('cancel'),
   reveal: () => ipcRenderer.invoke('reveal'),

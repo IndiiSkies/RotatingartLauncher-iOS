@@ -32,7 +32,7 @@ async fn main() {
     if let Err(error) = execute().await {
         // Don't expose upstream errors containing HTTP bodies or account data.
         let _ = error;
-        emit(json!({"type":"error", "message":"Signing, installation or content transfer failed. Keep your iPhone unlocked and trusted; use Retry game transfer if the app was installed. Existing games and saves were not replaced."}));
+        emit(json!({"type":"error", "message":"Signing, installation or content transfer failed. Existing games and saves were not replaced. Local build files will be cleaned up; rebuild in step 2 to retry."}));
         std::process::exit(1);
     }
 }

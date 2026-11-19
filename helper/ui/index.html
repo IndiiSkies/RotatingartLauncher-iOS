@@ -13,13 +13,14 @@
 <button id="sourceFolder" class="text">Choose launcher source folder</button><p id="sourcePath" class="path"></p>
 <label for="version">tModLoader version</label><select id="version" aria-label="tModLoader version"></select>
 <p class="detail">The selected official GitHub release downloads to the system temporary folder. Terraria is copied there from Steam. Only clean game runtime and Content files are copied into staging. Players, worlds, mods, resource packs and personal settings are excluded; originals stay unchanged.</p>
-<button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button>
+<button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button><button id="discard" class="text" hidden>Discard build files</button>
 <p class="detail">Modern requires the pinned macOS Terraria 1.4.5.6 executable. Legacy validates the required FNA library and Content instead, and uses its own game and save folders.</p></div></section>
 <section><div class="number">03</div><div class="content"><h2>Install, then transfer</h2><p>Connect and trust your iPhone over USB. After Apple sign-in and installation, game files are transferred directly to the app's Documents folder and verified. Keep the launcher closed until transfer completes. Existing game folders and saves stay unchanged.</p>
 <label class="check"><input type="checkbox" id="anisette"> Use isideload's default remote anisette provider for Apple authentication.</label>
 <p class="detail">This authentication service receives anisette requests. Your Apple password is passed to the local signer over a pipe, never a command-line argument or saved by this helper. Free-account signing limits and expiration apply.</p>
 <p id="installReason" class="detail" role="status">Complete step 2 to create the game-free IPA first.</p>
-<button id="install" disabled aria-describedby="installReason">Sign in, install & transfer</button><button id="transfer" class="secondary" hidden>Retry game transfer</button><button id="iloader" class="text">About the iLoader signing stack</button></div></section>
+<button id="install" disabled aria-describedby="installReason">Sign in, install & transfer</button><button id="iloader" class="text">About the iLoader signing stack</button>
+<p class="detail">Build intermediates are removed after compilation. IPA and staged games are deleted after installation succeeds, fails, is cancelled, or the helper closes. A failed attempt requires rebuilding.</p></div></section>
 <aside><div class="buttons"><strong id="status" role="status">Ready</strong><button id="cancel" class="text" hidden>Cancel operation</button></div><pre id="log" aria-label="Build log"></pre></aside>
 <footer>The IPA contains no game payload. Prepared game folders remain personal files; keep them local. This helper is independent of Valve, Re-Logic, Apple and iLoader.</footer>
 </main>

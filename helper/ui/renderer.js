@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let busy = false, ready = false, ipaReady = false, transferAvailable = false, promptId;
+let busy = false, ready = false, ipaReady = false, promptId;
 function controls() {
   $('download').disabled = busy || !$('authenticated').checked;
   $('build').disabled = busy || !ready;
@@ -8,8 +8,8 @@ function controls() {
     : !ipaReady ? 'Complete step 2 to create the game-free IPA first. Check the build log if preparation failed.'
     : !$('anisette').checked ? 'Your IPA is ready. Check the authentication-provider acknowledgment above to enable installation.'
     : 'Ready. Connect and trust your iPhone, then start installation.';
-  $('transfer').disabled = busy || !transferAvailable;
-  $('transfer').hidden = !transferAvailable;
+  $('discard').hidden = !ipaReady;
+  $('discard').disabled = busy;
   for (const id of ['steam', 'check', 'sourceFolder', 'steamFolder']) $(id).disabled = busy;
   $('cancel').hidden = !busy;
   $('version').disabled = busy;
@@ -24,7 +24,7 @@ window.helper.onEvent(({type, value}) => {
   if (type === 'log') append(value);
   if (type === 'paths') paths(value);
   if (type === 'busy') { busy = value; controls(); }
-  if (type === 'transferAvailable') {transferAvailable = value; controls();}
+  if (type === 'buildCleared') {ipaReady=false;$('reveal').hidden=true;controls();}
   if (type === 'promptClosed') { $('prompt').close(); $('promptValue').value = ''; }
   if (type === 'prompt') {
     promptId = value.id;
@@ -50,13 +50,13 @@ $('check').onclick = () => action(async () => {
 $('sourceFolder').onclick = () => action(async () => {const state=await window.helper.choose('source');paths(state);if(state.changed) ipaReady = false;controls();});
 $('steamFolder').onclick = () => action(async () => {const state=await window.helper.choose('steam');paths(state);if(state.changed) {ready = false;ipaReady = false;}controls();});
 $('build').onclick = () => action(async () => {
-  ipaReady = false; transferAvailable = false; controls(); $('reveal').hidden = true; $('status').textContent = 'Building game-free IPA…';
+  ipaReady = false; controls(); $('reveal').hidden = true; $('status').textContent = 'Building game-free IPA…';
   const file = await window.helper.build($('version').value); ipaReady = true; $('reveal').hidden = false;
   $('status').textContent = 'IPA ready to sign'; append(file + '\n'); controls();
 });
 $('reveal').onclick = () => window.helper.reveal();
 $('install').onclick = () => action(async () => { $('status').textContent = 'Installing app, then transferring games…'; await window.helper.install($('anisette').checked); $('status').textContent = 'App and games ready on iPhone'; });
-$('transfer').onclick = () => action(async () => { $('status').textContent = 'Transferring games to the same iPhone…'; await window.helper.transfer(); $('status').textContent = 'App and games ready on iPhone'; });
+$('discard').onclick = () => action(async()=>{await window.helper.discard();$('status').textContent='Build files deleted';});
 $('cancel').onclick = () => action(() => window.helper.cancel());
 $('promptCancel').onclick = () => { $('prompt').close(); $('promptValue').value = ''; action(() => window.helper.cancel()); };
 $('prompt').addEventListener('cancel', () => { $('promptValue').value = ''; action(() => window.helper.cancel()); });
@@ -64,15 +64,11 @@ $('promptForm').onsubmit = event => {
   event.preventDefault(); const value = $('promptValue').value; $('promptValue').value = ''; $('prompt').close();
   action(() => window.helper.answer(promptId, value));
 };
-$('version').onchange = () => {ipaReady = false; transferAvailable = false; $('reveal').hidden = true; controls();};
+$('version').onchange = () => action(async()=>{await window.helper.discard();controls();});
 action(async () => {
   const state = await window.helper.state(); paths(state);
   for (const version of state.versions) {
     const option = document.createElement('option'); option.value = version.id; option.textContent = version.label; $('version').append(option);
-  }
-  if (state.buildReady) {
-    $('version').value = state.versionId;
-    ipaReady = true; $('reveal').hidden = false; $('status').textContent = 'Previous build restored — ready to sign';
   }
   if (state.platform !== 'darwin') $('status').textContent = 'A Mac is required to compile the iOS app'; controls();
 });
