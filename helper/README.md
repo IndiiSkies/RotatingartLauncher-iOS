@@ -1,5 +1,9 @@
 # Ather2D Desktop Companion
 
+For public macOS releases, first build the app, install a Developer ID Application identity in Keychain, and run `node src/sign-macos.cjs` from `helper`. If multiple identities are installed, select one using `ATHER_SIGN_IDENTITY` in the build environment. This signs native resources with Hardened Runtime, updates the signed preparation executable's integrity hash, and seals the Electron app. It produces `dist/mac-signed/Ather2D.app` without changing the original build. Signing requires no certificate identities, private keys or Team IDs in project source.
+
+Notarize the signed app using `xcrun notarytool` with credentials stored locally in Keychain, then staple the accepted ticket with `xcrun stapler staple`. Create a DMG from the stapled app and corresponding source, sign the DMG with the same Developer ID Application identity, notarize it, and staple its ticket. Verify the app with `codesign --verify --deep --strict` and Gatekeeper before replacing the public macOS package. An Apple Development signature or a signed-but-unnotarized DMG is not a completed Gatekeeper release. Never add signing credentials to a source archive.
+
 Electron companion for macOS, Windows and Linux. Platform releases include a **game-free iOS IPA**, a self-contained game preparation tool, and the native Apple signing/USB bridge. End users do not need Xcode, Rust, Node.js or .NET. The iOS app is built once on a Mac by the maintainer; game preparation, Apple authentication, signing and transfer happen locally on the user's desktop.
 
 Both supported profiles remain available: tModLoader **2026.03.3.0** and **1.3 Legacy v0.11.8.11**. No payment system is included.
