@@ -7,7 +7,7 @@ The helper is distributed under the repository's GPLv3 license; retain the paren
 - isideload: MIT, https://github.com/nab138/isideload. Native signing/installation library also used by https://github.com/nab138/iloader. Integration based on its minimal example. No endorsement is implied and no iLoader branding assets are copied.
 - isideload's transitive Rust dependencies have separate licenses. Preserve their notices and audit the resolved Cargo.lock for release. The top-level MIT license is not a complete transitive dependency clearance.
 - Official Steam client: separately installed by the user, not included in this product. Steam handles authentication and installation under its own agreements.
-- Terraria and tModLoader: user-obtained game files, never part of the helper package. Personal IPA outputs contain those files and must not be distributed as helper release assets.
+- Terraria and tModLoader: user-obtained game files, never part of the helper package. Game-free IPA outputs do not contain those files; separately staged personal-content folders must not be distributed as helper release assets.
 
 ## isideload MIT notice
 

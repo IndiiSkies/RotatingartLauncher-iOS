@@ -7,7 +7,7 @@ const {spawn} = require('node:child_process');
 const readline = require('node:readline');
 const {installations} = require('./steam.cjs');
 const {buildPersonalIpa} = require('./pipeline.cjs');
-let window, busy = false, controller, bridge, pendingPrompt, ipa;
+let window, busy = false, controller, bridge, pendingPrompt, build, installedTarget;
 let source = path.resolve(__dirname, '../..');
 let steamRoot = path.join(os.homedir(), 'Library/Application Support/Steam');
 const page = pathToFileURL(path.join(__dirname, '../ui/index.html')).href;
@@ -25,11 +25,13 @@ async function exclusive(fn) {
   try { return await fn(); }
   finally { busy = false; emit('busy', false); }
 }
-function signAndInstall() {
+function signAndInstall(transferOnly = false) {
   return new Promise((resolve, reject) => {
     const binary = app.isPackaged ? path.join(process.resourcesPath, 'ather-sideload') :
       path.resolve(__dirname, '../sideload/target/release/ather-sideload');
-    bridge = spawn(binary, [ipa], {stdio: ['pipe', 'pipe', 'pipe'], shell: false});
+    const args = transferOnly ? ['transfer', build.contentRoot, installedTarget.bundleId, installedTarget.deviceId] :
+      ['install', build.ipa, build.contentRoot, build.bundleId];
+    bridge = spawn(binary, args, {stdio: ['pipe', 'pipe', 'pipe'], shell: false});
     let installed = false;
     const lines = readline.createInterface({input: bridge.stdout});
     lines.on('line', line => {
@@ -38,7 +40,12 @@ function signAndInstall() {
         if (message.type === 'prompt') {
           pendingPrompt = message.id;
           emit('prompt', message);
-        } else if (message.type === 'installed') { installed = true; log('Signed app installed on device.\n'); }
+        } else if (message.type === 'appInstalled') {
+          if (typeof message.deviceId !== 'string' || typeof message.bundleId !== 'string') return;
+          installedTarget = {deviceId: message.deviceId, bundleId: message.bundleId};
+          emit('transferAvailable', true);
+          log('Game-free app installed. Transferring personal content separately…\n');
+        } else if (message.type === 'installed') { installed = true; log('App installed and game transfer complete.\n'); }
         else if (message.type === 'error') log(`${message.message}\n`);
         else if (message.type === 'status') log(`${message.message}\n`);
       } catch { /* Never echo unknown signer output: it could contain secrets. */ }
@@ -49,7 +56,7 @@ function signAndInstall() {
     bridge.once('close', code => {
       bridge = undefined; pendingPrompt = undefined; emit('promptClosed', true);
       if (code === 0 && installed) resolve();
-      else reject(Error('Signing/install did not complete. See the status above; reconnect and trust your device if necessary.'));
+      else reject(Error(installedTarget ? 'Game transfer did not complete. Reconnect the same phone and choose Retry game transfer; no Apple login is needed.' : 'Signing/install did not complete. Reconnect and trust your device if necessary.'));
     });
   });
 }
@@ -64,6 +71,7 @@ app.whenReady().then(() => {
     if (busy || !['source', 'steam'].includes(kind)) throw Error('Cannot choose that folder now.');
     const result = await dialog.showOpenDialog(window, {properties: ['openDirectory'], title: kind === 'source' ? 'Choose launcher source checkout' : 'Choose Steam folder (containing steamapps)'});
     if (!result.canceled) {
+      build = undefined; installedTarget = undefined; emit('transferAvailable', false);
       const selected = await fs.realpath(result.filePaths[0]);
       if (kind === 'source') source = selected; else steamRoot = selected;
     }
@@ -84,20 +92,26 @@ app.whenReady().then(() => {
   });
   handle('steam-check', () => installations(steamRoot));
   handle('build', () => exclusive(async () => {
-    ipa = undefined;
+    build = undefined; installedTarget = undefined; emit('transferAvailable', false);
     controller = new AbortController();
     try {
       const games = await installations(steamRoot);
-      ipa = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
+      build = await buildPersonalIpa({source, outputRoot: path.join(app.getPath('userData'), 'personal-builds'),
         steam: games, log, signal: controller.signal});
-      return ipa;
+      return build.ipa;
     } finally { controller = undefined; }
   }));
   handle('install', acknowledged => exclusive(async () => {
     if (acknowledged !== true) throw Error('Acknowledge the anisette authentication provider before signing.');
-    if (!ipa) throw Error('Build the personal IPA first.');
-    await fs.access(ipa);
+    if (!build) throw Error('Build the game-free IPA first.');
+    installedTarget = undefined; emit('transferAvailable', false);
+    await fs.access(build.ipa);
     await signAndInstall();
+  }));
+  handle('transfer', () => exclusive(async () => {
+    if (!build || !installedTarget) throw Error('Install the game-free app first.');
+    await fs.access(build.contentRoot);
+    await signAndInstall(true);
   }));
   handle('answer', (id, value) => {
     if (!bridge || id !== pendingPrompt || typeof value !== 'string' || value.length > 4096) throw Error('Invalid signing response');
@@ -105,7 +119,7 @@ app.whenReady().then(() => {
     pendingPrompt = undefined;
   });
   handle('cancel', () => {controller?.abort(); bridge?.kill();});
-  handle('reveal', () => {if (ipa) shell.showItemInFolder(ipa);});
+  handle('reveal', () => {if (build) shell.showItemInFolder(build.ipa);});
   handle('link', async name => {
     const links = {steam: 'https://store.steampowered.com/about/', iloader: 'https://github.com/nab138/iloader',
       anisette: 'https://github.com/nab138/isideload'};

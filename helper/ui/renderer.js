@@ -1,9 +1,11 @@
 const $ = id => document.getElementById(id);
-let busy = false, ready = false, ipaReady = false, promptId;
+let busy = false, ready = false, ipaReady = false, transferAvailable = false, promptId;
 function controls() {
   $('download').disabled = busy || !$('authenticated').checked;
   $('build').disabled = busy || !ready;
   $('install').disabled = busy || !ipaReady || !$('anisette').checked;
+  $('transfer').disabled = busy || !transferAvailable;
+  $('transfer').hidden = !transferAvailable;
   for (const id of ['steam', 'check', 'sourceFolder', 'steamFolder']) $(id).disabled = busy;
   $('cancel').hidden = !busy;
 }
@@ -16,6 +18,7 @@ function paths(state) { $('sourcePath').textContent = state.source; $('steamPath
 window.helper.onEvent(({type, value}) => {
   if (type === 'log') append(value);
   if (type === 'busy') { busy = value; controls(); }
+  if (type === 'transferAvailable') {transferAvailable = value; controls();}
   if (type === 'promptClosed') { $('prompt').close(); $('promptValue').value = ''; }
   if (type === 'prompt') {
     promptId = value.id;
@@ -41,12 +44,13 @@ $('check').onclick = () => action(async () => {
 $('sourceFolder').onclick = () => action(async () => {paths(await window.helper.choose('source')); ipaReady = false; controls();});
 $('steamFolder').onclick = () => action(async () => {paths(await window.helper.choose('steam')); ready = false; ipaReady = false; controls();});
 $('build').onclick = () => action(async () => {
-  ipaReady = false; $('reveal').hidden = true; $('status').textContent = 'Building personal IPA…';
+  ipaReady = false; transferAvailable = false; controls(); $('reveal').hidden = true; $('status').textContent = 'Building game-free IPA…';
   const file = await window.helper.build(); ipaReady = true; $('reveal').hidden = false;
   $('status').textContent = 'IPA ready to sign'; append(file + '\n'); controls();
 });
 $('reveal').onclick = () => window.helper.reveal();
-$('install').onclick = () => action(async () => { $('status').textContent = 'Signing & installing…'; await window.helper.install($('anisette').checked); $('status').textContent = 'Installed on iPhone'; });
+$('install').onclick = () => action(async () => { $('status').textContent = 'Installing app, then transferring games…'; await window.helper.install($('anisette').checked); $('status').textContent = 'App and games ready on iPhone'; });
+$('transfer').onclick = () => action(async () => { $('status').textContent = 'Transferring games to the same iPhone…'; await window.helper.transfer(); $('status').textContent = 'App and games ready on iPhone'; });
 $('cancel').onclick = () => action(() => window.helper.cancel());
 $('promptCancel').onclick = () => { $('prompt').close(); $('promptValue').value = ''; action(() => window.helper.cancel()); };
 $('prompt').addEventListener('cancel', () => { $('promptValue').value = ''; action(() => window.helper.cancel()); });

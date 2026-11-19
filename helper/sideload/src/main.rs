@@ -1,6 +1,7 @@
 // Integration follows isideload's MIT-licensed minimal example, pinned in Cargo.toml.
 // Copyright (c) 2025 nab138. See ../../THIRD_PARTY_NOTICES.md.
-use idevice::usbmuxd::{UsbmuxdAddr, UsbmuxdConnection};
+mod transfer;
+use idevice::{IdeviceService, house_arrest::HouseArrestClient, usbmuxd::{UsbmuxdAddr, UsbmuxdConnection, Connection}};
 use isideload::{
     anisette::remote_v3::RemoteV3AnisetteProvider,
     auth::apple_account::{AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse},
@@ -31,18 +32,32 @@ async fn main() {
     if let Err(error) = execute().await {
         // Don't expose upstream errors containing HTTP bodies or account data.
         let _ = error;
-        emit(json!({"type":"error", "message":"Apple signing or device installation failed. Check credentials, device trust, account limits and network access."}));
+        emit(json!({"type":"error", "message":"Signing, installation or content transfer failed. Keep your iPhone unlocked and trusted; use Retry game transfer if the app was installed. Existing games and saves were not replaced."}));
         std::process::exit(1);
     }
 }
 async fn execute() -> Result<(), Failure> {
     rustls::crypto::ring::default_provider().install_default().map_err(|_| "TLS initialization failed")?;
     isideload::init().map_err(|_| "Error reporting initialization failed")?;
-    let ipa = PathBuf::from(std::env::args().nth(1).ok_or("Missing IPA")?);
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("transfer") {
+        if args.len() != 5 {return Err("Invalid transfer arguments".into());}
+        let mut usb = UsbmuxdConnection::default().await?;
+        let device = usb.get_device(&args[4]).await?;
+        if device.connection_type != Connection::Usb {return Err("USB device required".into());}
+        let provider = device.to_provider(UsbmuxdAddr::from_env_var()?, "ather-helper");
+        transfer_games(&provider, &args[3], &PathBuf::from(&args[2])).await?;
+        emit(json!({"type":"installed"}));
+        return Ok(());
+    }
+    if args.len() != 5 || args[1] != "install" {return Err("Invalid installation arguments".into());}
+    let ipa = PathBuf::from(&args[2]);
+    let content = PathBuf::from(&args[3]);
+    let original_bundle_id = &args[4];
     if !ipa.is_file() || ipa.extension().and_then(|e| e.to_str()) != Some("ipa") {return Err("Invalid IPA".into());}
     status("Looking for a connected iPhone. Unlock it and accept Trust This Computer.");
     let mut usb = UsbmuxdConnection::default().await?;
-    let devices = usb.get_devices().await?;
+    let devices = usb.get_devices().await?.into_iter().filter(|d|d.connection_type == Connection::Usb).collect::<Vec<_>>();
     if devices.is_empty() {status("No USB devices found. Connect, unlock and trust your iPhone."); return Err("No device".into());}
     let selected = if devices.len() == 1 {0} else {
         let choices = devices.iter().enumerate().map(|(i, d)| format!("{}: {:?}", i + 1, d)).collect::<Vec<_>>().join("\n");
@@ -93,11 +108,27 @@ async fn execute() -> Result<(), Failure> {
         .max_certs_behavior(MaxCertsBehavior::Prompt(certificate_prompt))
         .storage(Box::new(KeyringStorage::new("ather-helper".to_string())))
         .machine_name("Ather Helper".to_string()).build();
-    status("Signing the merged IPA and installing it on your selected device…");
+    status("Signing the game-free IPA and installing it on your selected device…");
     sideloader.install_app(&provider, ipa, true, None::<fn(f32) -> std::future::Ready<()>>, None).await.map_err(|_| "Installation failed")?;
+    // The pinned isideload version appends the selected team ID when signing.
+    let team = sideloader.get_team().await.map_err(|_| "Cannot recover signing team")?;
+    let bundle_id = format!("{}.{}", original_bundle_id, team.team_id);
+    emit(json!({"type":"appInstalled", "deviceId": devices[selected].udid, "bundleId": bundle_id}));
+    transfer_games(&provider, &bundle_id, &content).await?;
     emit(json!({"type":"installed"}));
     Ok(())
 }
 // Callback errors use isideload's rootcause error type; inference keeps that
 // implementation detail out of the desktop JSON protocol.
 fn root_error() -> rootcause::Report {rootcause::report!("Authentication cancelled")}
+
+async fn transfer_games(provider: &impl idevice::provider::IdeviceProvider, bundle_id: &str, content: &std::path::Path) -> Result<(), Failure> {
+    if !bundle_id.chars().all(|c|c.is_ascii_alphanumeric() || c == '.' || c == '-') {return Err("Invalid bundle identifier".into());}
+    status("App installed. Keep it closed while verified game content is transferred over USB…");
+    let house = HouseArrestClient::connect(provider).await?;
+    let mut documents = house.vend_documents(bundle_id).await?;
+    let operation = format!("{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos());
+    transfer::transfer(&mut documents, content, &operation).await?;
+    status("Game transfer complete. Open the launcher on your iPhone.");
+    Ok(())
+}

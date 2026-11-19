@@ -3,22 +3,22 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Ather Helper</title><link rel="stylesheet" href="style.css"></head>
 <body><main>
-<header><span class="eyebrow">ATHER · DESKTOP COMPANION</span><h1>Your games. Your iPhone.</h1><p>Install with Steam, build your personal launcher, then sign and send it over USB.</p></header>
+<header><span class="eyebrow">ATHER · DESKTOP COMPANION</span><h1>Your games. Your iPhone.</h1><p>Build and install your launcher. Transfer your games separately over USB.</p></header>
 <section><div class="number">01</div><div class="content"><h2>Get your game files</h2><p>Sign in inside the official Steam app. Steam handles authentication, ownership and downloads.</p>
 <div class="buttons"><button id="steam">Open Steam</button><button id="getSteam" class="secondary">Get Steam</button></div>
 <label class="check"><input type="checkbox" id="authenticated"> I have signed into Steam with the account that owns Terraria.</label>
 <div class="buttons"><button id="download" disabled>Install Terraria + tModLoader in Steam</button><button id="check" class="secondary">Check installed files</button></div>
 <p id="games" class="detail">Waiting for complete Steam installations.</p><button id="steamFolder" class="text">Choose Steam folder</button><p id="steamPath" class="path"></p></div></section>
-<section><div class="number">02</div><div class="content"><h2>Build your personal IPA</h2><p>Requires a Mac, Xcode, .NET 10 with the iOS workload, CMake and Ninja. Your original game files stay unchanged.</p>
+<section><div class="number">02</div><div class="content"><h2>Build your game-free IPA</h2><p>Requires a Mac, Xcode, .NET 10 with the iOS workload, CMake and Ninja. Game files are prepared separately and never placed in the IPA.</p>
 <button id="sourceFolder" class="text">Choose launcher source folder</button><p id="sourcePath" class="path"></p>
-<button id="build" disabled>Compile + merge game files</button><button id="reveal" class="text" hidden>Show personal IPA</button>
+<button id="build" disabled>Compile launcher + prepare games</button><button id="reveal" class="text" hidden>Show game-free IPA</button>
 <p class="detail">The current preparation tool requires Terraria 1.4.5.6 and tModLoader 2026.03.3.0 for macOS. Other versions stop with an error.</p></div></section>
-<section><div class="number">03</div><div class="content"><h2>Sign & install</h2><p>Connect and trust your iPhone over USB. Apple sign-in and two-factor verification happen only when you start installation. Existing apps and their data may be updated.</p>
+<section><div class="number">03</div><div class="content"><h2>Install, then transfer</h2><p>Connect and trust your iPhone over USB. After Apple sign-in and installation, game files are transferred directly to the app's Documents folder and verified. Keep the launcher closed until transfer completes. Existing game folders and saves stay unchanged.</p>
 <label class="check"><input type="checkbox" id="anisette"> Use isideload's default remote anisette provider for Apple authentication.</label>
 <p class="detail">This authentication service receives anisette requests. Your Apple password is passed to the local signer over a pipe, never a command-line argument or saved by this helper. Free-account signing limits and expiration apply.</p>
-<button id="install" disabled>Sign in to Apple & install</button><button id="iloader" class="text">About the iLoader signing stack</button></div></section>
+<button id="install" disabled>Sign in, install & transfer</button><button id="transfer" class="secondary" hidden>Retry game transfer</button><button id="iloader" class="text">About the iLoader signing stack</button></div></section>
 <aside><div class="buttons"><strong id="status" role="status">Ready</strong><button id="cancel" class="text" hidden>Cancel operation</button></div><pre id="log" aria-label="Build log"></pre></aside>
-<footer>Personal builds contain your game files. Keep them local; do not publish the merged IPA. This helper is independent of Valve, Re-Logic, Apple and iLoader.</footer>
+<footer>The IPA contains no game payload. Prepared game folders remain personal files; keep them local. This helper is independent of Valve, Re-Logic, Apple and iLoader.</footer>
 </main>
 <dialog id="prompt"><form id="promptForm"><h2 id="promptTitle"></h2><p id="promptMessage"></p><input id="promptValue" autocomplete="off" required><div class="buttons"><button type="submit">Continue</button><button type="button" id="promptCancel" class="secondary">Cancel</button></div></form></dialog>
 <script src="renderer.js"></script></body></html>

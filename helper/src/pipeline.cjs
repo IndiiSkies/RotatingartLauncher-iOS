@@ -19,24 +19,17 @@ async function copyTree(source, destination) {
     else throw Error(`Unsupported content file: ${from}`);
   }
 }
-async function findFiles(root, predicate) {
-  const result = [];
-  for (const entry of await fs.readdir(root, {withFileTypes: true})) {
-    const file = path.join(root, entry.name);
-    if (entry.isDirectory()) result.push(...await findFiles(file, predicate));
-    else if (entry.isFile() && predicate(file)) result.push(file);
+async function assertGameFree(app) {
+  for (const entry of await fs.readdir(app, {withFileTypes: true})) {
+    const file = path.join(app, entry.name);
+    if (entry.name === 'BundledGames' || /^(Terraria|tModLoader)(\.|$)/i.test(entry.name))
+      throw Error(`Game content is not allowed in the IPA: ${file}`);
+    if (entry.isDirectory()) await assertGameFree(file);
   }
-  return result;
 }
-async function mergeApp(app, vanilla, prepared) {
-  const bundled = path.join(app, 'BundledGames');
-  await fs.rm(bundled, {recursive: true, force: true});
-  await copyTree(vanilla, path.join(bundled, 'Terraria'));
-  await copyTree(prepared, path.join(bundled, 'tModLoader'));
-  // Any previous signature is invalid after merging. The signing bridge signs
-  // the final app, never the pre-merge archive.
-  await fs.rm(path.join(app, '_CodeSignature'), {recursive: true, force: true});
-  await fs.rm(path.join(app, 'embedded.mobileprovision'), {force: true});
+async function stageContent(vanilla, prepared, contentRoot) {
+  await copyTree(vanilla, path.join(contentRoot, 'Terraria'));
+  await copyTree(prepared, path.join(contentRoot, 'tModLoader'));
 }
 async function buildPersonalIpa({source, outputRoot, steam, log, signal, execute = run}) {
   if (process.platform !== 'darwin') throw Error('Compiling this iOS project requires macOS with Xcode. Windows/Linux builds are not supported.');
@@ -81,19 +74,28 @@ async function buildPersonalIpa({source, outputRoot, steam, log, signal, execute
     await fs.mkdir(payload, {recursive: true});
     const app = path.join(payload, apps[0].name);
     await execute('/usr/bin/ditto', [path.join(appParent, apps[0].name), app], options);
-    log('Merging personal game files into the app before signing…\n');
-    await mergeApp(app, vanilla, prepared);
-    const ipa = path.join(job, 'Ather-personal-unsigned.ipa');
+    log('Verifying that the IPA contains no game payload…\n');
+    await assertGameFree(app);
+    await fs.rm(path.join(app, '_CodeSignature'), {recursive: true, force: true});
+    await fs.rm(path.join(app, 'embedded.mobileprovision'), {force: true});
+    let bundleId = '';
+    await execute('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(app, 'Info.plist')],
+      {signal, log: text => {bundleId += text;}});
+    bundleId = bundleId.trim();
+    if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId)) throw Error('Invalid compiled bundle identifier.');
+    const contentRoot = path.join(job, 'personal-content');
+    await stageContent(vanilla, prepared, contentRoot);
+    const ipa = path.join(job, 'Ather-game-free-unsigned.ipa');
     await execute('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', payload, ipa], options);
-    const receipt = {createdAt: new Date().toISOString(), personalBuild: true,
+    const receipt = {createdAt: new Date().toISOString(), personalBuild: true, gameContentInIpa: false, bundleId,
       steamBuilds: Object.fromEntries(Object.entries(steam).map(([id, game]) => [id, game.buildId])),
-      ipaSha256: await hash(ipa), signing: 'unsigned; sign final merged IPA before installation'};
+      ipaSha256: await hash(ipa), signing: 'unsigned; sign game-free IPA, install, then transfer personal content over USB'};
     await fs.writeFile(path.join(job, 'receipt.json'), JSON.stringify(receipt, null, 2));
-    log('Personal IPA ready. Sign and install it in the next step.\n');
-    return ipa;
+    log('Game-free IPA and separate personal content ready.\n');
+    return {ipa, contentRoot, bundleId};
   } catch (e) {
     await fs.writeFile(path.join(job, 'FAILED.txt'), 'Build failed. Partial output must not be installed.\n');
     throw e;
   }
 }
-module.exports = {buildPersonalIpa, mergeApp, copyTree, hash};
+module.exports = {buildPersonalIpa, assertGameFree, stageContent, copyTree, hash};
