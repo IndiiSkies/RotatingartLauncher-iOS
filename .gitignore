@@ -3,3 +3,10 @@ bin/
 /dist/
 obj/
 *.user
+
+# Local Netlify folder
+.netlify
+helper/native/target/
+helper/native/build/
+helper/native/dist/
+website/node_modules/
