@@ -26,6 +26,9 @@ zeroize = "1"
 fs2 = "0.4"
 libc = "0.2"
 
+[build-dependencies]
+winresource = "0.1"
+
 [profile.release]
 strip = true
 lto = "thin"

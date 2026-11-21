@@ -1,10 +1,14 @@
 # Ather2D for iOS
 
+## Native desktop companion
+
+The 0.2.0 desktop helper is implemented in Rust for Windows x64, macOS Apple Silicon and Linux x64. See [helper/native/README.md](helper/native/README.md) for builds, signing, account-bound Gumroad OAuth and USB setup. The former Electron helper is retained only as historical source.
+
 ## Public release packaging
 
 Distribute only the game-free launcher and desktop companion. The desktop helper downloads the user's selected tModLoader release directly from the official `tModLoader/tModLoader` GitHub Releases API during setup, prepares local copies, and transfers game files separately over USB. It does not embed the release archive, Terraria files, or prepared game folders in the IPA. Downloading is performed by the desktop helper, not automatically by the iPhone app.
 
-The optional Terraria AOT instructions below are for personal builds only. Those outputs contain game code and must not be used as public release assets. Do not include `.artifacts`, `bin`, `obj`, personal-content folders, signing credentials, or downloaded releases in a source distribution. Run `python3 scripts/package-release.py` after building the desktop distributions to audit the embedded IPAs and create platform ZIPs containing the binary and clean corresponding project source. The source distribution excludes generated runtime assets; its build instructions explain how to regenerate them.
+The optional Terraria AOT instructions below are for personal builds only. Those outputs contain game code and must not be used as public release assets. Do not include `.artifacts`, `bin`, `obj`, personal-content folders, signing credentials, or downloaded releases in a source distribution. Run `python3 helper/native/packaging/package.py` after building and signing the native desktop distributions to audit the embedded IPAs and create platform ZIPs containing the binary and clean corresponding project source. The source distribution excludes generated runtime assets; its build instructions explain how to regenerate them.
 
 An experimental iOS port of [Rotating Art Launcher 2.1.1](https://github.com/FireworkSky/RotatingartLauncher). It targets ARM64 iPhones and iPads running iOS 16 or later. It imports game folders through Files and runs compatible managed SDL3/FNA executables with the .NET 10 Mono interpreter. The native SDL3, FNA3D, FAudio and Theorafile libraries are linked into the app at build time. The port runs without JIT or a jailbreak.
 

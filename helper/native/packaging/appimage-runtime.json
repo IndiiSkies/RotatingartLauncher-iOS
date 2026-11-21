@@ -1,0 +1,7 @@
+{
+  "architecture": "x86_64",
+  "type": 2,
+  "sha256": "24da8e0e149b7211cbfb00a545189a1101cb18d1f27d4cfc1895837d2c30bc30",
+  "source": "https://github.com/AppImage/type2-runtime",
+  "origin": "Type-2 runtime extracted from the previous Ather2D AppImage; no Electron application code or game payload is included."
+}

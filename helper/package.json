@@ -1,17 +1,21 @@
 {
   "name": "ather-desktop-helper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Ather2D desktop companion for preparing and installing a personal iOS tModLoader launcher",
+  "description": "Native Rust Ather2D desktop companion for preparing and installing a personal iOS tModLoader launcher",
   "license": "GPL-3.0-only",
   "main": "src/main.cjs",
   "scripts": {
-    "start": "electron .",
-    "test": "node --test test/*.test.cjs",
-    "test:ui": "electron test/electron-smoke.cjs",
+    "start": "cargo run --manifest-path native/Cargo.toml",
+    "build": "cargo build --release --locked --manifest-path native/Cargo.toml",
+    "test": "cargo test --release --locked --manifest-path native/Cargo.toml",
+    "dist": "python3 native/packaging/package.py",
     "bridge": "cargo build --release --locked --manifest-path sideload/Cargo.toml",
-    "dist": "node src/package.cjs",
-    "release:assets": "node src/release-assets.cjs"
+    "release:assets": "node src/release-assets.cjs",
+    "legacy:start": "electron .",
+    "legacy:dist": "node src/package.cjs",
+    "legacy:test": "node --test test/*.test.cjs",
+    "legacy:test:ui": "electron test/electron-smoke.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",

@@ -1,3 +1,7 @@
+# Ather2D desktop helper
+
+The current release is the native Rust application in [native/README.md](native/README.md). The Electron implementation below is retained as historical source and is not used by the 0.2.0 release.
+
 # Ather2D Desktop Companion
 
 For public macOS releases, first build the app, install a Developer ID Application identity in Keychain, and run `node src/sign-macos.cjs` from `helper`. If multiple identities are installed, select one using `ATHER_SIGN_IDENTITY` in the build environment. This signs native resources with Hardened Runtime, updates the signed preparation executable's integrity hash, and seals the Electron app. It produces `dist/mac-signed/Ather2D.app` without changing the original build. Signing requires no certificate identities, private keys or Team IDs in project source.

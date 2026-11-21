@@ -1,28 +1,196 @@
-use crate::{auth::Session,pipeline::{self,Build,Version},steam};
-use eframe::egui::{self,Color32,RichText};
+use crate::{
+    auth::Session,
+    pipeline::{self, Build, Version},
+    steam,
+};
+use eframe::egui::{self, Color32, RichText};
 use serde_json::Value;
-use std::{path::PathBuf,sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::{self,Sender,Receiver}},thread::JoinHandle,time::Duration};
-pub enum Event{Log(String),Prompt(Value),PromptClosed,Auth(Arc<Session>),Prepared(Build),Finished(Result<(),String>)}
-pub struct App{steam:PathBuf,resources:Option<PathBuf>,source:Option<PathBuf>,source_mode:bool,version:Version,session:Option<Arc<Session>>,cancel:Arc<AtomicBool>,worker:Option<JoinHandle<()>>,tx:Sender<Event>,rx:Receiver<Event>,answers:Option<Sender<(String,String)>>,build:Option<Build>,prompt:Option<Value>,answer:String,log:String,status:String,steam_signed:bool,anisette:bool,icon:egui::TextureHandle}
-impl App{
- pub fn new(cc:&eframe::CreationContext<'_>)->Self{
-  cc.egui_ctx.set_visuals(egui::Visuals::dark());let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(12.,12.);style.spacing.button_padding=egui::vec2(16.,10.);style.visuals.selection.bg_fill=Color32::from_rgb(24,105,117);style.visuals.panel_fill=Color32::from_rgb(12,19,31);style.visuals.window_fill=Color32::from_rgb(20,31,45);cc.egui_ctx.set_style(style);
-  let img=image::load_from_memory(include_bytes!("../../assets/icon.png")).unwrap().into_rgba8();let icon=cc.egui_ctx.load_texture("lantern",egui::ColorImage::from_rgba_unmultiplied([img.width() as usize,img.height() as usize],&img),Default::default());
-  let (tx,rx)=mpsc::channel();let cleanup=pipeline::prune().err().map(|e|e.to_string());Self{steam:steam::default_root(),resources:None,source:None,source_mode:false,version:Version::Modern,session:None,cancel:Arc::new(AtomicBool::new(false)),worker:None,tx,rx,answers:None,build:None,prompt:None,answer:String::new(),log:cleanup.unwrap_or_default(),status:"Ready".into(),steam_signed:false,anisette:false,icon}
- }
- fn busy(&self)->bool{self.worker.is_some()}
- fn task(&mut self,f:impl FnOnce(Sender<Event>,Arc<AtomicBool>)->anyhow::Result<()>+Send+'static){self.cancel.store(false,Ordering::Relaxed);let tx=self.tx.clone();let cancel=self.cancel.clone();self.status="Working…".into();self.worker=Some(std::thread::spawn(move||{let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||f(tx.clone(),cancel))).map_err(|_|"Operation stopped unexpectedly; temporary files will be cleaned.".into()).and_then(|r|r.map_err(|e|format!("{e:#}")));let _=tx.send(Event::Finished(result));}));}
- fn append(&mut self,text:&str){self.log.push_str(text);self.log.push('\n');if self.log.len()>80000{let cut=self.log.char_indices().find(|(i,_)|*i>=self.log.len()-70000).map(|(i,_)|i).unwrap_or(0);self.log.drain(..cut);}}
- fn open(url:&str){let _=open::that(url);}
- fn choose(title:&str)->Option<PathBuf>{rfd::FileDialog::new().set_title(title).pick_folder()}
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
+    thread::JoinHandle,
+    time::Duration,
+};
+pub enum Event {
+    Log(String),
+    Prompt(Value),
+    PromptClosed,
+    Auth(Arc<Session>),
+    Prepared(Build),
+    Finished(Result<(), String>),
 }
-impl eframe::App for App{
- fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
-  ctx.request_repaint_after(Duration::from_millis(100));while let Ok(event)=self.rx.try_recv(){match event{
-   Event::Log(s)=>self.append(&s),Event::Prompt(v)=>{self.answer.clear();self.prompt=Some(v)},Event::PromptClosed=>{use zeroize::Zeroize;self.answer.zeroize();self.prompt=None},Event::Auth(s)=>{self.session=Some(s);self.append("Purchase verified. One desktop session per Gumroad account; sign-in expires after one hour.")},Event::Prepared(b)=>{self.build=Some(b);self.append("Game-free IPA and clean content are ready for USB installation.")},Event::Finished(r)=>{if let Some(h)=self.worker.take(){let _=h.join();}self.answers=None;self.status=match r{Ok(())=>"Ready".into(),Err(e)=>{self.append(&e);"Needs attention".into()}}}
-  }}
-  egui::TopBottomPanel::bottom("footer").show(ctx,|ui|{ui.horizontal_wrapped(|ui|{ui.label(&self.status);if self.busy()&&ui.button("Cancel").clicked(){self.cancel.store(true,Ordering::Relaxed);}ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.button("ⓘ About").clicked(){Self::open("https://ather2d.com/info")}for (name,anchor) in [("Privacy","Privacy"),("Terms","Terms"),("Licenses","ThirdPartyLicenses")]{if ui.small_button(name).clicked(){Self::open(&format!("https://ather2d.com/info#{anchor}"));}}});});});
-  egui::CentralPanel::default().show(ctx,|ui|{egui::ScrollArea::vertical().show(ui,|ui|{
+pub struct App {
+    steam: PathBuf,
+    resources: Option<PathBuf>,
+    source: Option<PathBuf>,
+    source_mode: bool,
+    version: Version,
+    session: Option<Arc<Session>>,
+    cancel: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+    tx: Sender<Event>,
+    rx: Receiver<Event>,
+    answers: Option<Sender<(String, String)>>,
+    build: Option<Build>,
+    prompt: Option<Value>,
+    answer: String,
+    log: String,
+    status: String,
+    steam_signed: bool,
+    anisette: bool,
+    icon: egui::TextureHandle,
+}
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        let mut style = (*cc.egui_ctx.style()).clone();
+        style.spacing.item_spacing = egui::vec2(12., 12.);
+        style.spacing.button_padding = egui::vec2(16., 10.);
+        style.visuals.selection.bg_fill = Color32::from_rgb(24, 105, 117);
+        style.visuals.panel_fill = Color32::from_rgb(12, 19, 31);
+        style.visuals.window_fill = Color32::from_rgb(20, 31, 45);
+        cc.egui_ctx.set_style(style);
+        let img = image::load_from_memory(include_bytes!("../../assets/icon.png"))
+            .unwrap()
+            .into_rgba8();
+        let icon = cc.egui_ctx.load_texture(
+            "lantern",
+            egui::ColorImage::from_rgba_unmultiplied(
+                [img.width() as usize, img.height() as usize],
+                &img,
+            ),
+            Default::default(),
+        );
+        let (tx, rx) = mpsc::channel();
+        let cleanup = pipeline::prune().err().map(|e| e.to_string());
+        Self {
+            steam: steam::default_root(),
+            resources: None,
+            source: None,
+            source_mode: false,
+            version: Version::Modern,
+            session: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+            worker: None,
+            tx,
+            rx,
+            answers: None,
+            build: None,
+            prompt: None,
+            answer: String::new(),
+            log: cleanup.unwrap_or_default(),
+            status: "Ready".into(),
+            steam_signed: false,
+            anisette: false,
+            icon,
+        }
+    }
+    fn busy(&self) -> bool {
+        self.worker.is_some()
+    }
+    fn task(
+        &mut self,
+        f: impl FnOnce(Sender<Event>, Arc<AtomicBool>) -> anyhow::Result<()> + Send + 'static,
+    ) {
+        self.cancel.store(false, Ordering::Relaxed);
+        let tx = self.tx.clone();
+        let cancel = self.cancel.clone();
+        self.status = "Working…".into();
+        self.worker = Some(std::thread::spawn(move || {
+            let result =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(tx.clone(), cancel)))
+                    .map_err(|_| {
+                        "Operation stopped unexpectedly; temporary files will be cleaned.".into()
+                    })
+                    .and_then(|r| r.map_err(|e| format!("{e:#}")));
+            let _ = tx.send(Event::Finished(result));
+        }));
+    }
+    fn append(&mut self, text: &str) {
+        self.log.push_str(text);
+        self.log.push('\n');
+        if self.log.len() > 80000 {
+            let cut = self
+                .log
+                .char_indices()
+                .find(|(i, _)| *i >= self.log.len() - 70000)
+                .map(|(i, _)| i)
+                .unwrap_or(0);
+            self.log.drain(..cut);
+        }
+    }
+    fn open(url: &str) {
+        let _ = open::that(url);
+    }
+    fn choose(title: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().set_title(title).pick_folder()
+    }
+}
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.request_repaint_after(Duration::from_millis(100));
+        while let Ok(event) = self.rx.try_recv() {
+            match event {
+                Event::Log(s) => self.append(&s),
+                Event::Prompt(v) => {
+                    self.answer.clear();
+                    self.prompt = Some(v)
+                }
+                Event::PromptClosed => {
+                    use zeroize::Zeroize;
+                    self.answer.zeroize();
+                    self.prompt = None
+                }
+                Event::Auth(s) => {
+                    self.session = Some(s);
+                    self.append("Purchase verified. One desktop session per Gumroad account; sign-in expires after one hour.")
+                }
+                Event::Prepared(b) => {
+                    self.build = Some(b);
+                    self.append("Game-free IPA and clean content are ready for USB installation.")
+                }
+                Event::Finished(r) => {
+                    if let Some(h) = self.worker.take() {
+                        let _ = h.join();
+                    }
+                    self.answers = None;
+                    self.status = match r {
+                        Ok(()) => "Ready".into(),
+                        Err(e) => {
+                            self.append(&e);
+                            "Needs attention".into()
+                        }
+                    }
+                }
+            }
+        }
+        egui::TopBottomPanel::bottom("footer").show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(&self.status);
+                if self.busy() && ui.button("Cancel").clicked() {
+                    self.cancel.store(true, Ordering::Relaxed);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("ⓘ About").clicked() {
+                        Self::open("https://ather2d.com/info")
+                    }
+                    for (name, anchor) in [
+                        ("Privacy", "Privacy"),
+                        ("Terms", "Terms"),
+                        ("Licenses", "ThirdPartyLicenses"),
+                    ] {
+                        if ui.small_button(name).clicked() {
+                            Self::open(&format!("https://ather2d.com/info#{anchor}"));
+                        }
+                    }
+                });
+            });
+        });
+        egui::CentralPanel::default().show(ctx,|ui|{egui::ScrollArea::vertical().show(ui,|ui|{
    ui.horizontal(|ui|{ui.image((self.icon.id(),egui::vec2(94.,94.)));ui.vertical(|ui|{ui.label(RichText::new("ATHER2D · DESKTOP COMPANION").color(Color32::from_rgb(111,219,224)));ui.heading("Your games. Your iPhone.");ui.label("Prepare a personal tModLoader launcher, then install and transfer over USB.");});});ui.separator();
    ui.heading("Your Ather2D purchase");ui.label("Sign in through Gumroad in your browser. No shared license key is needed.");let mut disabled="Manual license keys are disabled".to_string();ui.add_enabled(false,egui::TextEdit::singleline(&mut disabled).desired_width(360.));
    let busy=self.busy();ui.add_enabled_ui(!busy,|ui|{ui.horizontal(|ui|{if ui.button(if self.session.is_some(){"Sign in again"}else{"Sign in with Gumroad"}).clicked(){self.build=None;self.session=None;self.task(|tx,cancel|{let s=Session::login(&cancel,|s|{let _=tx.send(Event::Log(s.into()));})?;let _=tx.send(Event::Auth(Arc::new(s)));Ok(())});}if self.session.is_some(){ui.colored_label(Color32::LIGHT_GREEN,"Purchase session active");if ui.button("Sign out").clicked(){self.build=None;if let Some(s)=self.session.take(){self.task(move|_,_|{s.logout();Ok(())});}}}else{if ui.link("Get Ather2D").clicked(){Self::open("https://2899384973083.gumroad.com/l/ather2d")}}});});ui.separator();
@@ -41,7 +209,40 @@ impl eframe::App for App{
    ui.add_enabled_ui(!busy,|ui|{ui.checkbox(&mut self.anisette,"Use isideload’s remote anisette provider for Apple authentication.");ui.label("Apple credentials stay in the local signing process. Game content transfers separately from the game-free IPA. Staged files are deleted after success, failure or cancellation.");if ui.add_enabled(self.build.is_some()&&self.session.is_some()&&self.anisette,egui::Button::new("Sign in to Apple, install & transfer")).clicked(){let build=self.build.take().unwrap();let session=self.session.as_ref().unwrap().clone();let (atx,arx)=mpsc::channel();self.answers=Some(atx);self.task(move|tx,cancel|pipeline::install(build,pipeline::resource_dir(),session,cancel,tx,arx));}});
    ui.separator();ui.label("Activity");egui::ScrollArea::vertical().id_salt("log").max_height(210.).stick_to_bottom(true).show(ui,|ui|{ui.add(egui::Label::new(RichText::new(&self.log).monospace()).wrap());});ui.small("Ather2D is independent of Valve, Re-Logic, Apple, Gumroad and iLoader.");
   });});
-  if let Some(p)=self.prompt.clone(){egui::Window::new(p["title"].as_str().unwrap_or("Apple sign-in")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,[0.,0.]).show(ctx,|ui|{ui.label(p["message"].as_str().unwrap_or(""));ui.add(egui::TextEdit::singleline(&mut self.answer).password(p["secret"].as_bool().unwrap_or(true)));ui.horizontal(|ui|{if ui.button("Continue").clicked(){if let (Some(tx),Some(id))=(&self.answers,p["id"].as_str()){let _=tx.send((id.into(),std::mem::take(&mut self.answer)));}self.prompt=None;}if ui.button("Cancel").clicked(){use zeroize::Zeroize;self.answer.zeroize();self.prompt=None;self.cancel.store(true,Ordering::Relaxed);}});});}
- }
- fn on_exit(&mut self,_gl:Option<&eframe::glow::Context>){self.cancel.store(true,Ordering::Relaxed);if let Some(h)=self.worker.take(){let _=h.join();}self.build=None;let _=pipeline::prune();}
+        if let Some(p) = self.prompt.clone() {
+            egui::Window::new(p["title"].as_str().unwrap_or("Apple sign-in"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
+                .show(ctx, |ui| {
+                    ui.label(p["message"].as_str().unwrap_or(""));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.answer)
+                            .password(p["secret"].as_bool().unwrap_or(true)),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui.button("Continue").clicked() {
+                            if let (Some(tx), Some(id)) = (&self.answers, p["id"].as_str()) {
+                                let _ = tx.send((id.into(), std::mem::take(&mut self.answer)));
+                            }
+                            self.prompt = None;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            use zeroize::Zeroize;
+                            self.answer.zeroize();
+                            self.prompt = None;
+                            self.cancel.store(true, Ordering::Relaxed);
+                        }
+                    });
+                });
+        }
+    }
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.cancel.store(true, Ordering::Relaxed);
+        if let Some(h) = self.worker.take() {
+            let _ = h.join();
+        }
+        self.build = None;
+        let _ = pipeline::prune();
+    }
 }
