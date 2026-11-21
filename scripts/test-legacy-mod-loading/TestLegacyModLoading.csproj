@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../legacy-texture-streaming/LegacyModAssemblyLoader.cs" Link="LegacyModAssemblyLoader.cs" />
+    <ProjectReference Include="fixtures/Mod/Mod.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyFixtures" AfterTargets="Build">
+    <ItemGroup><Fixture Include="$(MSBuildProjectDirectory)/fixtures/Mod/bin/$(Configuration)/net10.0/*.dll" /></ItemGroup>
+    <Copy SourceFiles="@(Fixture)" DestinationFolder="$(OutDir)fixtures" />
+  </Target>
+</Project>

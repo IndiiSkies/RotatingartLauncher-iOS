@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>com.ather2d.tests.mod-loading</ApplicationId>
+    <ApplicationTitle>Ather2D Mod Loading Regression</ApplicationTitle>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <UseInterpreter>true</UseInterpreter>
+    <TrimMode>partial</TrimMode>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../legacy-texture-streaming/LegacyModAssemblyLoader.cs" Link="LegacyModAssemblyLoader.cs" />
+    <TrimmerRootAssembly Include="$(AssemblyName)" />
+    <BundleResource Include="fixtures/Mod/bin/$(Configuration)/net10.0/*.dll" LogicalName="fixtures/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="PreserveGameRuntime" BeforeTargets="PrepareForILLink">
+    <ItemGroup><ManagedAssemblyToLink Update="@(ManagedAssemblyToLink)" Condition="'%(Filename)' != 'Microsoft.iOS'" TrimMode="copy" /></ItemGroup>
+  </Target>
+</Project>
