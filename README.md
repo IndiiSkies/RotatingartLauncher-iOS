@@ -2,7 +2,7 @@
 
 ## Native desktop companion
 
-The 0.2.0 desktop helper is implemented in Rust for Windows x64, macOS Apple Silicon and Linux x64. See [helper/native/README.md](helper/native/README.md) for builds, signing, account-bound Gumroad OAuth and USB setup. The former Electron helper is retained only as historical source.
+The 0.2.0 desktop helper is implemented in Rust for Windows x64, macOS Apple Silicon and Linux x64. See [helper/native/README.md](helper/native/README.md) for builds, signing, account-bound Gumroad OAuth and USB setup. Release archives include only the Rust desktop helper source.
 
 ## Public release packaging
 

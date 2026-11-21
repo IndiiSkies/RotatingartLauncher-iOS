@@ -1,6 +1,6 @@
 # Ather2D Rust desktop companion
 
-The production desktop helper is now a native Rust application (eframe/egui), not an Electron wrapper. Windows x64, macOS Apple Silicon and Linux x64 use the same Rust implementation. The existing Rust isideload USB bridge and self-contained .NET game-preparation tool remain separate native components. Node.js is used only for website development; end users do not need it.
+The production desktop helper is now a native Rust application (eframe/egui), not an Electron wrapper. Windows x64, macOS Apple Silicon and Linux x64 use the same Rust implementation. The Rust isideload USB bridge and self-contained .NET game-preparation tool remain separate native components. Node.js is used only for website development; end users do not need it. No Electron implementation is included in release source archives.
 
 ## Purchase access
 
@@ -19,7 +19,7 @@ cargo test --release --locked --manifest-path helper/native/Cargo.toml
 cargo build --release --locked --manifest-path helper/native/Cargo.toml
 ```
 
-The game-free IPA is built on macOS using the existing scripts. Publish the patched preparation tool for each host:
+Build the game-free IPA and all preparation runtimes on macOS with `python3 helper/native/packaging/build-runtime.py`. This uses Python, Xcode and .NET, without Electron or Node. You can also publish the patched preparation tool for each host:
 
 ```
 dotnet publish scripts/prepare-tmodloader/PrepareTModLoader.csproj -c Release -r osx-arm64 --self-contained true -p:UseAppHost=true -o helper/native/build/resources/osx-arm64/runtime/preparer

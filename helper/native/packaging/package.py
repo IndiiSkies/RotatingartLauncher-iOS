@@ -3,7 +3,7 @@
 from pathlib import Path
 import hashlib,importlib.util,json,os,shutil,subprocess,tempfile,zipfile
 ROOT=Path(__file__).resolve().parents[3];N=ROOT/'helper/native';DIST=N/'dist'
-spec=importlib.util.spec_from_file_location('shipping',ROOT/'scripts/package-release.py');shipping=importlib.util.module_from_spec(spec);spec.loader.exec_module(shipping)
+spec=importlib.util.spec_from_file_location('shipping',ROOT/'scripts/shipping-audit.py');shipping=importlib.util.module_from_spec(spec);spec.loader.exec_module(shipping)
 shipping.EXCLUDED.update({'build','.netlify'});shipping.EXCLUDED.discard('self-host');shipping.EXTENSIONS.update({'.ico','.runtime'})
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def add(z,p,name):shipping.add_file(z,p,name)
@@ -16,7 +16,15 @@ def main():
  assert mac['app']['status']=='Accepted' and mac['dmg']['status']=='Accepted'
  assert mac['sha256']==digest(DIST/'Ather2D-0.2.0-macOS-arm64.dmg')
  subprocess.run(['gpg','--verify',str(DIST/'Ather2D-0.2.0-x86_64.AppImage.asc'),str(DIST/'Ather2D-0.2.0-x86_64.AppImage')],check=True,capture_output=True)
- files=shipping.source_files();hashes=shipping.audit_source(files)
+ files=[]
+ for file in shipping.source_files():
+  rel=file.relative_to(ROOT)
+  if rel.parts[0]=='helper':
+   keep=len(rel.parts)>2 and (rel.parts[1] in {'native','sideload','assets'} or (rel.parts[1]=='licenses' and file.name.startswith(('dotnet-','Mono.Cecil-','log4net-'))))
+   if not keep:continue
+  if rel.as_posix()=='scripts/package-release.py':continue
+  files.append(file)
+ hashes=shipping.audit_source(files)
  for rid in ['osx-arm64','win-x64','linux-x64']:
   runtime=N/'build/resources'/rid/'runtime';shipping.audit_ipa(runtime/'launcher.ipa',runtime/'launcher-manifest.json',rid)
  for platform in ['Windows','Linux','macOS']:
@@ -37,6 +45,7 @@ def main():
     else:add(z,DIST/'macOS-NOTARIZATION.json',title+'/macOS-NOTARIZATION.json')
    for p in files:
     relative=p.relative_to(ROOT).as_posix();assert digest(p)==hashes[relative];add(z,p,title+'/Source/'+relative)
+   z.writestr(title+'/Source/helper/README.md', 'The production helper is implemented in Rust. See native/README.md for build and release instructions.\n')
    z.writestr(title+'/START-HERE.txt',f'''Ather2D 0.2.0 native Rust desktop companion — {platform}
 
 '''+('Extract the entire folder, including resources/, then run Ather2D.exe. Keep resources/ beside the executable. Apple device drivers are required. The EXE, USB bridge and preparation host are Azure Authenticode signed.\n' if platform=='Windows' else 'Open the Developer ID signed, notarized and stapled DMG. macOS Apple Silicon is supported.\n' if platform=='macOS' else 'Verify the detached GPG signature before running the AppImage. Linux x64/glibc 2.36+ and an OpenGL desktop are required. Install/start usbmuxd and iPhone udev support.\n')+'''

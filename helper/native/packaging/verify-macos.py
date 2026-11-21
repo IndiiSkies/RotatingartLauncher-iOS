@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,importlib.util,json,shutil,subprocess,tempfile
 ROOT=Path(__file__).resolve().parents[3];D=ROOT/'helper/native/dist';image=D/'Ather2D-0.2.0-macOS-arm64.dmg'
-spec=importlib.util.spec_from_file_location('shipping',ROOT/'scripts/package-release.py');shipping=importlib.util.module_from_spec(spec);spec.loader.exec_module(shipping)
+spec=importlib.util.spec_from_file_location('shipping',ROOT/'scripts/shipping-audit.py');shipping=importlib.util.module_from_spec(spec);spec.loader.exec_module(shipping)
 def run(*args):return subprocess.run([str(x) for x in args],check=True,capture_output=True,text=True)
 report=json.loads((D/'macOS-NOTARIZATION.json').read_text());assert report['app']['status']=='Accepted' and report['dmg']['status']=='Accepted';assert hashlib.sha256(image.read_bytes()).hexdigest()==report['sha256']
 mount=Path(tempfile.mkdtemp(prefix='ather-mac-distribution-check-'))
