@@ -4,7 +4,7 @@ The production desktop helper is now a native Rust application (eframe/egui), no
 
 ## Purchase access
 
-Manual license-key entry is disabled. Sign in with Gumroad opens the system browser and completes a short-lived, challenge-bound OAuth flow against https://ather2d.com/api/auth. The Netlify service compares the OAuth account's Gumroad ID with the sale's purchaser ID for the Ather2D product. No email-only entitlement fallback is used. Guest purchases must be linked to the buyer's Gumroad account/library first.
+Manual license-key entry is disabled. Sign in with Gumroad opens the system browser and completes a short-lived, challenge-bound OAuth flow against https://ather2d.com/api/auth. The Netlify service compares the OAuth account's Gumroad ID with the sale's purchaser ID for the Ather2D product. No email-only entitlement fallback is used. Guest purchases must be linked to the buyer's Gumroad account/library first. The verified Ather2D product creator can sign in without purchasing their own product; the server checks the current seller account ID and owned product list.
 
 Sessions last one hour, stay in desktop memory, and are bound to a random verifier. A new login replaces the previous desktop session for that account. The backend rechecks the authoritative sale before preparation and installation, rejecting refunded, charged-back, disabled or expired access. Sharing a license key alone cannot authenticate. This cannot prevent deliberate account sharing or modification of a GPLv3 client. It does not revoke the redistribution/modification rights granted by GPLv3.
 
