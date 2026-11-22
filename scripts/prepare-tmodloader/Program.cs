@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-menu", var menuSource, var menuOutput])
+{
+    DesktopPatches.PrepareLegacyMenu(menuSource, menuOutput);
+    return 0;
+}
+
 if (args is ["--calamity-legacy-no-hooks", var modSource, var modOutput])
 {
     LegacyCalamityPatch.Apply(modSource, modOutput);

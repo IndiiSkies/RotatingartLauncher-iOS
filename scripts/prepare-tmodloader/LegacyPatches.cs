@@ -233,6 +233,7 @@ internal static partial class DesktopPatches
         File.Move(detourStage, detourPath, overwrite: true);
         using var reLogic = AssemblyDefinition.ReadAssembly(Path.Combine(output, "ReLogic.dll"));
         PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"), legacy: true);
+        PatchLegacyMenuPresentation(module);
         Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
     }
     private static void PatchLegacyBackspace(MethodDefinition input)
