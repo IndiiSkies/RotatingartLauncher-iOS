@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib,importlib.util,json,os,shutil,subprocess,tempfile,zipfile
 ROOT=Path(__file__).resolve().parents[3];N=ROOT/'helper/native';DIST=N/'dist'
 spec=importlib.util.spec_from_file_location('shipping',ROOT/'scripts/shipping-audit.py');shipping=importlib.util.module_from_spec(spec);spec.loader.exec_module(shipping)
-shipping.EXCLUDED.update({'build','.netlify'});shipping.EXCLUDED.discard('self-host');shipping.EXTENSIONS.update({'.ico','.runtime'})
+shipping.EXCLUDED.update({'build','.netlify'});shipping.EXCLUDED.discard('self-host');shipping.EXTENSIONS.update({'.ico','.runtime','.php','.sql'})
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def add(z,p,name):shipping.add_file(z,p,name)
 def main():
