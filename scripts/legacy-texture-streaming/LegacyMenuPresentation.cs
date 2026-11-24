@@ -11,7 +11,7 @@ public static class LegacyMenuPresentation
     private static object? originalLogo, originalLogo2, logo, background;
     private static object? musicOwner;
     private static int musicSlot = 6;
-    private static bool attemptedAssets, loggedError;
+    private static bool attemptedAssets, loggedError, reportedReady;
 
     private static object? Mod(object main, string name)
     {
@@ -40,9 +40,23 @@ public static class LegacyMenuPresentation
                 musicSlot = (int)getSlot.Invoke(mod, [soundType, "Sounds/Music/Calamity"])!;
                 if (musicSlot <= 0) return current; // Resources may still be loading.
                 musicOwner = mod;
-                Console.WriteLine($"RAL: Calamity title music slot {musicSlot} (managed menu compatibility)");
+
             }
-            return musicSlot > 0 ? musicSlot : current;
+            // Sound slots are allocated during LoadResources, before the audio
+            // arrays are enlarged/filled. Selecting one early makes UpdateAudio
+            // throw repeatedly and eventually force musicVolume to zero.
+            var type = main.GetType();
+            var tracks = type.GetField("music", Flags)?.GetValue(null) as Array;
+            var fades = type.GetField("musicFade", Flags)?.GetValue(null) as Array;
+            if (musicSlot <= 0 || tracks is null || fades is null ||
+                musicSlot >= tracks.Length || musicSlot >= fades.Length || tracks.GetValue(musicSlot) is null)
+                return current;
+            if (!reportedReady)
+            {
+                reportedReady = true;
+                Log($"RAL: Calamity title music ready, slot {musicSlot}, tracks {tracks.Length}");
+            }
+            return musicSlot;
         }
         catch (Exception e) { Report(e); return current; }
     }
@@ -76,7 +90,7 @@ public static class LegacyMenuPresentation
                 logo = Load("Logo.png"); background = Load("ClassicMenuBackground.png");
                 originalLogo = type.GetField("logoTexture", Flags)!.GetValue(null);
                 originalLogo2 = type.GetField("logo2Texture", Flags)!.GetValue(null);
-                Console.WriteLine("RAL: loaded optional Calamity menu artwork");
+                Log("RAL: loaded optional Calamity menu artwork");
             }
             if (logo is null || background is null) return;
             type.GetField("logoTexture", Flags)!.SetValue(null, logo);
@@ -103,10 +117,20 @@ public static class LegacyMenuPresentation
 
     private static string AssetDirectory => Path.Combine(Directory.GetCurrentDirectory(), "MenuAssets", "Calamity");
     private static bool Enabled() => File.Exists(Path.Combine(AssetDirectory, "enabled"));
+    private static void Log(string message)
+    {
+        Console.WriteLine(message);
+        try
+        {
+            var logger = mainType?.Assembly.GetType("Terraria.ModLoader.Logging")?.GetProperty("Terraria", Flags)?.GetValue(null);
+            logger?.GetType().GetMethod("Info", [typeof(object)])?.Invoke(logger, [message]);
+        }
+        catch { /* Optional diagnostics must not interrupt game audio/drawing. */ }
+    }
     private static void Report(Exception e)
     {
         if (loggedError) return;
         loggedError = true;
-        Console.WriteLine("RAL: optional Calamity menu fallback: " + (e.InnerException ?? e).Message);
+        Log("RAL: optional Calamity menu fallback: " + (e.InnerException ?? e).Message);
     }
 }

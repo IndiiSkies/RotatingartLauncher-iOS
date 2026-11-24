@@ -1,6 +1,6 @@
 # Optional Calamity menu in the personal Legacy debug profile
 
-Legacy Calamity 1.5.1.6 has no modern ModMenu implementation. Music 1.5.1.1 selects its title track through a desktop IL hook. The optional Legacy menu compatibility patch substitutes that selection with a prepared managed call, and draws an external background and logo before vanilla draws its menu controls. It only selects the title track while in the main menu, with both Calamity and its music mod loaded. It does not invoke runtime detours or modify the mod archives. The original desktop ReplaceTitleMusic IL-hook setting can remain off on iOS.
+Legacy Calamity 1.5.1.6 has no modern ModMenu implementation. Music 1.5.1.1 selects its title track through a desktop IL hook. The optional Legacy menu compatibility patch substitutes that selection with a prepared managed call, and draws an external background and logo before vanilla draws its menu controls. It only selects the title track while in the main menu, with both Calamity and its music mod loaded. Selection waits until both the music and fade arrays contain the slot and the track object is populated. Registration happens earlier during mod loading; selecting then can trigger UpdateAudio array errors and tModLoader's automatic mute. It does not invoke runtime detours or modify the mod archives. The original desktop ReplaceTitleMusic IL-hook setting can remain off on iOS.
 
 PrepareTModLoader applies the support to newly prepared Legacy executables. To patch an existing prepared debug installation, run:
 
@@ -26,4 +26,4 @@ Verification:
 dotnet run --project scripts/test-legacy-menu -c Release
 ```
 
-The fixture checks title selection, gameplay isolation, external artwork drawing and restoration when Calamity unloads. Device verification must additionally check the actual FNA draw/audio paths.
+The fixture checks delayed music-array resize, delayed fade-array resize, delayed track population, title selection, gameplay isolation, external artwork drawing and restoration when Calamity unloads. Device verification must additionally check the actual FNA draw/audio paths.

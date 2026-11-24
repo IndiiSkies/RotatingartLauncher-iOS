@@ -7,6 +7,12 @@ try
  var main=new Terraria.Main();var original=Terraria.Main.logoTexture;
  Check(LegacyMenuPresentation.SelectMusic(6,main)==6,"disabled menu changed music");
  File.WriteAllText("MenuAssets/Calamity/enabled","");File.WriteAllBytes("MenuAssets/Calamity/Logo.png",[1]);File.WriteAllBytes("MenuAssets/Calamity/ClassicMenuBackground.png",[1]);
+ Check(LegacyMenuPresentation.SelectMusic(6,main)==6,"track selected before array resize");
+ Terraria.Main.music=new object?[200];Terraria.Main.musicFade=new float[100];
+ Check(LegacyMenuPresentation.SelectMusic(6,main)==6,"track selected before fade array resize");
+ Terraria.Main.musicFade=new float[200];
+ Check(LegacyMenuPresentation.SelectMusic(6,main)==6,"track selected before track population");
+ Terraria.Main.music[123]=new object();
  Check(LegacyMenuPresentation.SelectMusic(6,main)==123,"title music slot not selected");
  Check(LegacyMenuPresentation.SelectMusic(9,main)==9,"other music replaced");
  Terraria.Main.gameMenu=false;Check(LegacyMenuPresentation.SelectMusic(6,main)==6,"in-world music replaced");Terraria.Main.gameMenu=true;
@@ -21,6 +27,7 @@ namespace Terraria
 {
  public class Main
  {
+  public static object?[] music=new object?[50];public static float[] musicFade=new float[50];
   public static bool gameMenu=true;public static int screenWidth=800,screenHeight=400;
   public static Texture2D logoTexture=new(),logo2Texture=new();public static SpriteBatch spriteBatch=new();
   public float logoRotation,logoScale;public object GraphicsDevice=>this;
