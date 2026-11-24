@@ -104,6 +104,13 @@ def downsample_sound(path,rate):
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('ipa',type=pathlib.Path);p.add_argument('stage',type=pathlib.Path);p.add_argument('--rate',type=int,default=22050);p.add_argument('--workers',type=int,default=4);a=p.parse_args()
  assert 8000<=a.rate<=44100
+ # Audio conversion must not perpetuate a mismatched Legacy runtime.
+ with tempfile.TemporaryDirectory(prefix='ral-check-fna-') as checkdir:
+  with zipfile.ZipFile(a.ipa) as z:
+   name=next(n for n in z.namelist() if n.endswith('/BundledGames/tModLoader-1.3/FNA.dll'))
+   check=pathlib.Path(checkdir)/'FNA.dll';check.write_bytes(z.read(name))
+  test=pathlib.Path(__file__).resolve().parent/'test-legacy-textures/TestLegacyTextures.csproj'
+  subprocess.run(['dotnet','run','--project',str(test),'-c','Release','--',str(check)],check=True)
  a.stage.mkdir(parents=True,exist_ok=False)
  with zipfile.ZipFile(a.ipa) as z:
   for i in z.infolist():

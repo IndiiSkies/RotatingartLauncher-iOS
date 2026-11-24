@@ -17,6 +17,7 @@ On.Terraria.NPC::Collision_DecideFallThroughPlatforms
 On.Terraria.NPC::SlimeRainSpawns
 On.Terraria.NetMessage::SendData
 On.Terraria.Player::ApplyDamageToNPC
+On.Terraria.Player::ChatColor
 On.Terraria.Player::DropTombstone
 On.Terraria.Player::HasItem
 On.Terraria.Player::HasUnityPotion

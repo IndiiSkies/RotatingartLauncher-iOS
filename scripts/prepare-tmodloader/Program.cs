@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-extend-hooks", var existingGame, var existingHooks, var requiredHooks, var hookOutputDirectory])
+{
+    DesktopPatches.ExtendLegacyHookProfile(existingGame, existingHooks, requiredHooks, hookOutputDirectory);
+    return 0;
+}
+
 if (args is ["--legacy-menu", var menuSource, var menuOutput])
 {
     DesktopPatches.PrepareLegacyMenu(menuSource, menuOutput);
