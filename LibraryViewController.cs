@@ -9,20 +9,21 @@ internal sealed class LibraryViewController : UITableViewController
     private IReadOnlyList<GameEntry> games = [];
     private UIDocumentPickerViewController? picker;
     private bool busy;
+    private static string LauncherTitle => NSBundle.MainBundle.InfoDictionary?["CFBundleDisplayName"]?.ToString() ?? "Ather2D";
 
     public LibraryViewController() : base(UITableViewStyle.InsetGrouped) { }
 
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title = "Ather2D";
+        Title = LauncherTitle;
         NavigationController!.NavigationBar.PrefersLargeTitles = true;
         NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Add, (_, _) => PickFolder());
         NavigationItem.RightBarButtonItem.AccessibilityLabel = "Import game folder";
         NavigationItem.LeftBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Refresh, (_, _) => RefreshLibrary());
         NavigationItem.LeftBarButtonItem.AccessibilityLabel = "Refresh library";
         var info = UIButton.FromType(UIButtonType.InfoLight);
-        info.AccessibilityLabel = "About Ather2D";
+        info.AccessibilityLabel = "About " + LauncherTitle;
         info.TranslatesAutoresizingMaskIntoConstraints = false;
         info.BackgroundColor = UIColor.SecondarySystemBackground;
         info.Layer.CornerRadius = 24;
@@ -269,7 +270,7 @@ internal sealed class LibraryViewController : UITableViewController
         busy = value;
         NavigationItem.RightBarButtonItem!.Enabled = !value;
         NavigationItem.LeftBarButtonItem!.Enabled = !value;
-        Title = value ? "Please wait…" : "Ather2D";
+        Title = value ? "Please wait…" : LauncherTitle;
     }
 
     private void ShowMessage(string title, string text)
