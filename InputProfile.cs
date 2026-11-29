@@ -10,7 +10,8 @@ internal sealed class InputProfile
         ("Up", "Move up", "W"), ("Down", "Move down", "S"),
         ("Jump", "Jump", "Space"), ("Use", "Use", "Mouse Left"),
         ("Interact", "Interact", "Mouse Right"), ("Inventory", "Inventory", "Escape"),
-        ("Heal", "Heal", "H"), ("Map", "Map", "M")
+        ("Heal", "Heal", "H"), ("Map", "Map", "M"),
+        ("SmartCursor", "Smart cursor", "Left Ctrl"), ("Minimap", "Toggle minimap", "Tab")
     ];
 
     public static readonly string[] ControllerButtons =

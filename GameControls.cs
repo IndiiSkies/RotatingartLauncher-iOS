@@ -23,6 +23,9 @@ internal sealed class GameControls : IDisposable
     private uint desktopInputSerial;
     private UIView? gameView;
     private UIButton? keyboardButton;
+    private readonly List<UIButton> utilityButtons = [];
+    private readonly HashSet<int> queuedPulses = [];
+    private ControlEditor? controlEditor;
     private NSLayoutConstraint? keyboardLeading;
     private bool keyboardOpenedManually;
     private bool keyboardDismissed;
@@ -84,7 +87,7 @@ internal sealed class GameControls : IDisposable
                 surface = new TouchSurface(view.Bounds, view, bindings,
                     profile.Get("Pointer", ReadTouchScene is null ? "Tap and drag" : "Aim only"),
                     ReadTouchScene is not null, ReadAimOrigin, Sync, RestoreTouchControls,
-                    TogglePauseMenu is null ? null : () => pauseRequested = true);
+                    TogglePauseMenu is null ? null : () => pauseRequested = true, profile);
                 view.AddSubview(surface);
             }
             AddKeyboardButton(view);
@@ -106,7 +109,7 @@ internal sealed class GameControls : IDisposable
             if (!overlay.HasTouches)
                 overlay.SetControlsVisible(false);
         }
-        UpdateTextInput();
+        if (controlEditor is null) UpdateTextInput();
         if (keyboardLeading is { } leading)
         {
             // The left cutout can cover the icon once it rises above the keyboard.
@@ -139,11 +142,34 @@ internal sealed class GameControls : IDisposable
             button.HeightAnchor.ConstraintEqualTo(KeyboardButtonHeight)
         ]);
         keyboardButton = button;
+        var previous = button;
+        foreach (var (symbol, label, action) in new (string, string, Action)[]
+        {
+            ("cursorarrow.rays", "Toggle smart cursor", () => Pulse(profile.Get("SmartCursor", "Left Ctrl"))),
+            ("map", "Toggle minimap", () => Pulse(profile.Get("Minimap", "Tab"))),
+            ("gearshape", "Edit custom controls", OpenControlEditor)
+        })
+        {
+            var utility = UIButton.FromType(UIButtonType.System);
+            utility.TranslatesAutoresizingMaskIntoConstraints = false;
+            utility.BackgroundColor = button.BackgroundColor; utility.Layer.CornerRadius = 12;
+            utility.TintColor = UIColor.White; utility.AccessibilityLabel = label;
+            utility.SetImage(UIImage.GetSystemImage(symbol), UIControlState.Normal);
+            utility.TouchUpInside += (_, _) => action(); view.AddSubview(utility);
+            NSLayoutConstraint.ActivateConstraints([
+                utility.LeadingAnchor.ConstraintEqualTo(previous.TrailingAnchor, 8),
+                utility.TopAnchor.ConstraintEqualTo(button.TopAnchor),
+                utility.WidthAnchor.ConstraintEqualTo(KeyboardButtonHeight),
+                utility.HeightAnchor.ConstraintEqualTo(KeyboardButtonHeight)]);
+            utilityButtons.Add(utility); previous = utility;
+        }
         UpdateKeyboardButton();
     }
 
     private void RemoveKeyboardButton()
     {
+        foreach (var utility in utilityButtons) { utility.RemoveFromSuperview(); utility.Dispose(); }
+        utilityButtons.Clear();
         if (keyboardButton is not { } button)
             return;
         button.TouchUpInside -= ToggleKeyboard;
@@ -212,6 +238,7 @@ internal sealed class GameControls : IDisposable
 
     private void RemoveSurface()
     {
+        controlEditor?.RemoveFromSuperview(); controlEditor?.Dispose(); controlEditor = null;
         if (surface is not null)
             SdlInput.ObserveDesktopInput(false);
         surface?.RemoveFromSuperview();
@@ -225,12 +252,72 @@ internal sealed class GameControls : IDisposable
         surface?.SetControlsVisible(true);
     }
 
+    private void Pulse(string hotkey)
+    {
+        try { queuedPulses.UnionWith(Hotkey.Parse(hotkey, SdlInput.Parse)); Sync(); }
+        catch (FormatException error) { ShowControlToast(error.Message); }
+    }
+
+    private void OpenControlEditor()
+    {
+        if (gameView is not { } view || controlEditor is not null) return;
+        Release(); StopTextInput();
+        if (surface is null)
+        {
+            surface = new TouchSurface(view.Bounds, view, bindings,
+                profile.Get("Pointer", ReadTouchScene is null ? "Tap and drag" : "Aim only"),
+                ReadTouchScene is not null, ReadAimOrigin, Sync, RestoreTouchControls,
+                TogglePauseMenu is null ? null : () => pauseRequested = true, profile);
+            view.AddSubview(surface);
+        }
+        surface.LayoutIfNeeded();
+        controlEditor = new ControlEditor(view.Bounds, surface.EditorSnapshot(),
+            () => view.Window?.RootViewController, text => Hotkey.Parse(text, SdlInput.Parse), items =>
+            {
+                try
+                {
+                    profile.Save("CustomControls", CustomControls.Write(items));
+                    if (profile.Get("Touch", "On") == "Off") profile.Save("Touch", "On");
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { ShowControlToast("Couldn't save controls: " + error.Message); return false; }
+                controlEditor?.RemoveFromSuperview(); controlEditor?.Dispose(); controlEditor = null;
+                surface.ReloadLayout(); surface.Hidden = false; surface.SetControlsVisible(true);
+                if (keyboardButton is not null) { keyboardButton.Hidden = false; view.BringSubviewToFront(keyboardButton); }
+                foreach (var utility in utilityButtons) { utility.Hidden = false; view.BringSubviewToFront(utility); }
+                ShowControlToast("Custom keybinds saved"); return true;
+            });
+        surface.Hidden = true;
+        if (keyboardButton is not null) keyboardButton.Hidden = true;
+        foreach (var utility in utilityButtons) utility.Hidden = true;
+        view.AddSubview(controlEditor); view.BringSubviewToFront(controlEditor);
+    }
+
+    private void ShowControlToast(string message)
+    {
+        if (gameView is not { } view) return;
+        var width = Math.Min(360, (double)view.Bounds.Width - 32);
+        var label = new UILabel(new CGRect((view.Bounds.Width - width) / 2, view.SafeAreaInsets.Top + 16, width, 48))
+        {
+            Text = message, TextColor = UIColor.White, TextAlignment = UITextAlignment.Center,
+            Font = UIFont.SystemFontOfSize(14, UIFontWeight.Semibold), Lines = 2,
+            BackgroundColor = UIColor.FromRGBA(.08f, .12f, .18f, .96f),
+            AutoresizingMask = UIViewAutoresizing.FlexibleLeftMargin | UIViewAutoresizing.FlexibleRightMargin
+        };
+        label.Layer.CornerRadius = 12; label.ClipsToBounds = true;
+        view.AddSubview(label); view.BringSubviewToFront(label);
+        UIAccessibility.PostNotification(UIAccessibilityPostNotification.Announcement, new NSString(message));
+        NSTimer.CreateScheduledTimer(TimeSpan.FromSeconds(2.5), _ => { label.RemoveFromSuperview(); label.Dispose(); });
+    }
+
     private void Sync()
     {
         if (UIApplication.SharedApplication.ApplicationState != UIApplicationState.Active)
             return;
 
+        if (controlEditor is not null) return;
         wanted.Clear();
+        wanted.UnionWith(queuedPulses); queuedPulses.Clear();
         heldImmediately.Clear();
         var aimFacing = surface?.CollectBindings(wanted, heldImmediately) ?? 0;
         if (aimFacing != 0)
@@ -286,6 +373,7 @@ internal sealed class GameControls : IDisposable
 
     private void Release()
     {
+        queuedPulses.Clear();
         surface?.ResetActiveTouches();
         surface?.ClearTouches();
         foreach (var binding in sent.Keys)
@@ -319,6 +407,10 @@ internal sealed class GameControls : IDisposable
         private readonly IReadOnlyDictionary<string, int> bindings;
         private readonly UIView renderView;
         private readonly string pointerMode;
+        private readonly InputProfile inputProfile;
+        private List<ControlPlacement> placements = [];
+        private readonly Dictionary<string, UILabel> customButtons = [];
+        private readonly Dictionary<string, int[]> customBindings = [];
         private readonly bool twinStick;
         private readonly Action changed;
         private readonly Action restoreTouchControls;
@@ -343,9 +435,10 @@ internal sealed class GameControls : IDisposable
 
         public TouchSurface(CGRect frame, UIView renderView, IReadOnlyDictionary<string, int> bindings, string pointerMode,
             bool twinStick, Func<(double X, double Y)>? readAimOrigin, Action changed,
-            Action restoreTouchControls, Action? requestPause) : base(frame)
+            Action restoreTouchControls, Action? requestPause, InputProfile inputProfile) : base(frame)
         {
             this.bindings = bindings;
+            this.inputProfile = inputProfile;
             this.renderView = renderView;
             this.pointerMode = pointerMode;
             this.twinStick = twinStick;
@@ -363,6 +456,7 @@ internal sealed class GameControls : IDisposable
             aimMode = AddBadge("Aim + use");
             pause = AddBadge("Pause");
             buttons = ActionIds.Select(AddBadge).ToArray();
+            ReloadLayout();
             UpdateVisibility();
         }
 
@@ -417,6 +511,16 @@ internal sealed class GameControls : IDisposable
             aimMode.Layer.CornerRadius = 23;
             pause.Frame = new CGRect(left, inset.Top + 62, 64, 46);
             pause.Layer.CornerRadius = 23;
+            var area = SafeAreaLayoutGuide.LayoutFrame;
+            foreach (var item in placements)
+            {
+                var widget = Widget(item.Id);
+                if (widget is null) continue;
+                var widgetSize = item.Custom ? new CGSize(56, 56) : widget.Frame.Size;
+                var center = CustomControls.Center(item, (double)area.X, (double)area.Y,
+                    (double)area.Width, (double)area.Height, (double)widgetSize.Width, (double)widgetSize.Height);
+                widget.Frame = new CGRect(center.X - widgetSize.Width / 2, center.Y - widgetSize.Height / 2, widgetSize.Width, widgetSize.Height);
+            }
             UpdateSticks();
         }
 
@@ -441,15 +545,71 @@ internal sealed class GameControls : IDisposable
 
         private void UpdateVisibility()
         {
-            movement.Hidden = !controlsVisible || !Gameplay;
-            aim.Hidden = movement.Hidden || !twinStick;
-            aimMode.Hidden = aim.Hidden;
-            pause.Hidden = !controlsVisible || requestPause is null ||
+            movement.Hidden = !controlsVisible || !Gameplay || Removed(MoveStick);
+            aim.Hidden = !controlsVisible || !Gameplay || !twinStick || Removed(AimStick);
+            aimMode.Hidden = aim.Hidden || Removed(AimMode);
+            pause.Hidden = !controlsVisible || Removed(Pause) || requestPause is null ||
                 scene is not (TouchScene.Gameplay or TouchScene.Inventory or TouchScene.Options);
             pause.Text = scene == TouchScene.Options ? "Back" : "Pause";
+            foreach (var (id, button) in customButtons)
+                button.Hidden = !controlsVisible || Removed(id);
             for (var index = 0; index < buttons.Length; index++)
-                buttons[index].Hidden = !controlsVisible || bindings[ActionIds[index]] == 0 ||
+                buttons[index].Hidden = !controlsVisible || Removed(ActionIds[index]) ||
+                    (!customBindings.ContainsKey(ActionIds[index]) && bindings[ActionIds[index]] == 0) ||
                     (!Gameplay && (scene != TouchScene.Inventory || ActionIds[index] != "Inventory"));
+        }
+
+        private bool Removed(string id) => placements.Any(x => x.Id == id && x.Hidden);
+
+        private UIView? Widget(string id) => id switch
+        {
+            MoveStick => movement, AimStick => aim, AimMode => aimMode, Pause => pause,
+            _ => Array.IndexOf(ActionIds, id) is var index && index >= 0 ? buttons[index] : customButtons.GetValueOrDefault(id)
+        };
+
+        public void ReloadLayout()
+        {
+            ClearTouches();
+            foreach (var button in customButtons.Values) { button.RemoveFromSuperview(); button.Dispose(); }
+            customButtons.Clear(); customBindings.Clear();
+            placements = CustomControls.Read(inputProfile.Get("CustomControls", "[]"));
+            foreach (var item in placements)
+            {
+                if (item.Binding.Length > 0)
+                {
+                    try { customBindings[item.Id] = Hotkey.Parse(item.Binding, SdlInput.Parse); }
+                    catch (FormatException) { }
+                }
+                if (item.Custom && !item.Hidden)
+                {
+                    var badge = AddBadge(item.Label); badge.Frame = new CGRect(0, 0, 56, 56); badge.Layer.CornerRadius = 28;
+                    badge.Lines = 2; badge.MinimumScaleFactor = .5f;
+                    customButtons[item.Id] = badge;
+                }
+                else if (Array.IndexOf(ActionIds, item.Id) is var index && index >= 0 && item.Label.Length > 0)
+                    buttons[index].Text = item.Label;
+            }
+            SetNeedsLayout(); UpdateVisibility();
+        }
+
+        public List<EditorControl> EditorSnapshot()
+        {
+            var result = new List<EditorControl>();
+            var area = SafeAreaLayoutGuide.LayoutFrame;
+            foreach (var id in new[] { MoveStick, AimStick, AimMode, Pause }.Concat(ActionIds))
+            {
+                var widget = Widget(id)!;
+                var saved = placements.FirstOrDefault(x => x.Id == id);
+                var center = CustomControls.Normalize((double)widget.Frame.GetMidX(), (double)widget.Frame.GetMidY(),
+                    (double)area.X, (double)area.Y, (double)area.Width, (double)area.Height,
+                    (double)widget.Frame.Width, (double)widget.Frame.Height);
+                var fallback = InputProfile.TouchBindings.FirstOrDefault(x => x.Id == id).Default ?? "";
+                result.Add(new EditorControl(saved is not null ? saved with { } : new ControlPlacement
+                { Id = id, Label = widget is UILabel label ? label.Text ?? id : id, Binding = inputProfile.Get(id, fallback), X = center.X, Y = center.Y },
+                    widget.Frame.Size, ActionIds.Contains(id)));
+            }
+            result.AddRange(placements.Where(x => x.Custom).Select(x => new EditorControl(x with { }, new CGSize(56, 56), true)));
+            return result;
         }
 
         public override UIView? HitTest(CGPoint point, UIEvent? uievent)
@@ -491,6 +651,10 @@ internal sealed class GameControls : IDisposable
 
         private string? TargetAt(CGPoint point)
         {
+            // Custom buttons are drawn above the standard overlay; hit-test in
+            // the same order so a button works exactly where it is displayed.
+            foreach (var (id, button) in customButtons.Reverse())
+                if (!button.Hidden && button.Frame.Contains(point)) return id;
             if (!movement.Hidden && movement.Contains(point))
                 return MoveStick;
             if (!aim.Hidden && aim.Contains(point))
@@ -634,7 +798,10 @@ internal sealed class GameControls : IDisposable
                         (float)(origin.Y + aimVector.Y * distance / bounds.Height), false);
                 }
                 if (aimAndUse)
-                    result.Add(bindings["Use"]);
+                {
+                    if (customBindings.TryGetValue("Use", out var useChord)) result.UnionWith(useChord);
+                    else result.Add(bindings["Use"]);
+                }
             }
 
             if (pendingInventoryTap)
@@ -665,6 +832,11 @@ internal sealed class GameControls : IDisposable
                     }
                     continue;
                 }
+                if (customBindings.TryGetValue(contact.Target, out var chord))
+                {
+                    result.UnionWith(chord);
+                    continue;
+                }
                 switch (contact.Target)
                 {
                     case MoveStick:
@@ -687,7 +859,7 @@ internal sealed class GameControls : IDisposable
                     case Pause:
                         break;
                     default:
-                        result.Add(bindings[contact.Target]);
+                        if (bindings.TryGetValue(contact.Target, out var binding)) result.Add(binding);
                         break;
                 }
             }
