@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-display", var displaySource, var displayOutput])
+{
+    DesktopPatches.PrepareLegacyDisplay(displaySource, displayOutput);
+    return 0;
+}
+
 if (args is ["--legacy-extend-hooks", var existingGame, var existingHooks, var requiredHooks, var hookOutputDirectory])
 {
     DesktopPatches.ExtendLegacyHookProfile(existingGame, existingHooks, requiredHooks, hookOutputDirectory);

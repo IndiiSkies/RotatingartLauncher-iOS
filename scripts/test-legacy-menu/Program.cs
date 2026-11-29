@@ -1,5 +1,9 @@
 using LegacyTextureStreaming;
 using Microsoft.Xna.Framework.Graphics;
+Check(LegacyDisplay.Fit(896,414)==(1299,600),"XR display must fit desktop menu height");
+Check(LegacyDisplay.Fit(1792,828)==(1792,828),"native landscape must remain unchanged");
+Check(LegacyDisplay.Fit(0,414)==(0,0),"transient zero-sized drawable must be ignored");
+Check(LegacyDisplay.Fit(640,480)==(800,600),"small drawable must preserve aspect ratio");
 var previous=Directory.GetCurrentDirectory();var temp=Path.Combine(Path.GetTempPath(),"ral-menu-test-"+Guid.NewGuid());
 Directory.CreateDirectory(Path.Combine(temp,"MenuAssets","Calamity"));Directory.SetCurrentDirectory(temp);
 try

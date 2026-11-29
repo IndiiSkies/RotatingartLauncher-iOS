@@ -231,6 +231,7 @@ internal static partial class DesktopPatches
         File.Move(detourStage, detourPath, overwrite: true);
         using var reLogic = AssemblyDefinition.ReadAssembly(Path.Combine(output, "ReLogic.dll"));
         PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"), legacy: true);
+        PatchLegacyDisplay(module);
         PatchLegacyMenuPresentation(module);
         PatchManagedOnHooks(module, output, onHooks ?? ["*"]);
         Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
