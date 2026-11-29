@@ -8,31 +8,6 @@ internal static partial class DesktopPatches
     {
         var path = Path.Combine(output, "TerrariaHooks.dll");
         using var hooks = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { InMemory = true });
-        var keys = manifest.Select(line => line.Trim())
-            .Where(line => line.Length != 0 && !line.StartsWith('#'))
-            .Distinct(StringComparer.Ordinal).ToArray();
-        foreach (var key in keys)
-        {
-            var parts = key.Split("::");
-            if (parts.Length != 2 || !parts[0].StartsWith("On.Terraria.", StringComparison.Ordinal))
-                throw new InvalidDataException($"Expected On.Terraria.Type::HookName, found {key}.");
-            var type = hooks.MainModule.GetType(parts[0]) ??
-                throw new InvalidDataException($"Hook type does not exist: {parts[0]}");
-            var add = type.Methods.Single(method => method.Name == "add_" + parts[1]);
-            var remove = type.Methods.Single(method => method.Name == "remove_" + parts[1]);
-            var source = (MethodReference)add.Body.Instructions.Single(i => i.OpCode == OpCodes.Ldtoken).Operand;
-            var target = game.GetType(source.DeclaringType.FullName).Methods.Single(method => method.FullName == source.FullName);
-            var hook = type.NestedTypes.Single(nested => nested.Name == "hook_" + parts[1]);
-            var orig = type.NestedTypes.Single(nested => nested.Name == "orig_" + parts[1]);
-            if (!target.HasBody || target.IsConstructor || target.HasGenericParameters ||
-                target.DeclaringType.HasGenericParameters || target.DeclaringType.IsValueType)
-                throw new NotSupportedException($"Unsupported managed hook target: {target.FullName}");
-
-            GenerateHookWrapper(target, orig, hook, key);
-            RewriteAccessor(add, key, nameof(ManagedHookSlot.Add));
-            RewriteAccessor(remove, key, nameof(ManagedHookSlot.Remove));
-        }
-        Write(hooks, path);
 
         var loader = game.GetType("Terraria.ModLoader.ModLoader");
         var clearAll = ImportSlotMethod(game, nameof(ManagedHookSlot.ClearAll));
@@ -45,6 +20,10 @@ internal static partial class DesktopPatches
         var unload = loader.Methods.Single(method => method.Name == "Unload");
         var exit = unload.Body.Instructions.Single(instruction => instruction.OpCode == OpCodes.Ret);
         unload.Body.GetILProcessor().InsertBefore(exit, Instruction.Create(OpCodes.Call, clearAll));
+        PrepareHookSurface(game, hooks.MainModule, manifest, new HashSet<string>(StringComparer.Ordinal), out var rejected);
+        File.WriteAllLines(Path.Combine(output, "unsupported-hooks.txt"), rejected);
+        Write(hooks, path);
+
     }
 
     private static MethodReference ImportSlotMethod(ModuleDefinition module, string name) =>
@@ -54,7 +33,7 @@ internal static partial class DesktopPatches
         Rewrite(accessor, Instruction.Create(OpCodes.Ldstr, key), Instruction.Create(OpCodes.Ldarg_0),
             Instruction.Create(OpCodes.Call, ImportSlotMethod(accessor.Module, operation)), Instruction.Create(OpCodes.Ret));
 
-    private static void GenerateHookWrapper(MethodDefinition target, TypeDefinition orig, TypeDefinition hook, string key)
+    private static MethodDefinition GenerateHookWrapper(MethodDefinition target, TypeDefinition orig, TypeDefinition hook, string key, bool prepared = false)
     {
         var module = target.Module;
         var origType = module.ImportReference(orig);
@@ -71,8 +50,10 @@ internal static partial class DesktopPatches
             module.TypeSystem.Object);
         target.DeclaringType.NestedTypes.Add(bridge);
 
-        var slot = new FieldDefinition("Slot", FieldAttributes.Assembly | FieldAttributes.Static | FieldAttributes.InitOnly,
+        var slot = new FieldDefinition("Slot", FieldAttributes.Assembly | FieldAttributes.Static | (prepared ? 0 : FieldAttributes.InitOnly),
             module.ImportReference(typeof(ManagedHookSlot)));
+        var chain = new FieldDefinition("Chain", FieldAttributes.Assembly | FieldAttributes.Static, origType);
+        if (prepared) bridge.Fields.Add(chain);
         var next = new FieldDefinition("Next", FieldAttributes.Private | FieldAttributes.InitOnly, origType);
         var callback = new FieldDefinition("Callback", FieldAttributes.Private | FieldAttributes.InitOnly, hookType);
         bridge.Fields.Add(slot);
@@ -110,32 +91,52 @@ internal static partial class DesktopPatches
             Instruction.Create(OpCodes.Newobj, constructor), Instruction.Create(OpCodes.Ldftn, invoke),
             Instruction.Create(OpCodes.Newobj, createOrig), Instruction.Create(OpCodes.Ret));
 
-        var initialize = AddMethod(bridge, ".cctor", MethodAttributes.Private | MethodAttributes.Static |
-            MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, module.TypeSystem.Void, []);
+        MethodDefinition? updateChain = null;
+        if (prepared)
+        {
+            updateChain = AddMethod(bridge, "Publish", MethodAttributes.Private | MethodAttributes.Static,
+                module.TypeSystem.Void, [delegateType]);
+            Rewrite(updateChain, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Castclass, origType),
+                Instruction.Create(OpCodes.Volatile), Instruction.Create(OpCodes.Stsfld, chain), Instruction.Create(OpCodes.Ret));
+        }
+        var initialize = AddMethod(bridge, prepared ? "Initialize" : ".cctor", MethodAttributes.Private | MethodAttributes.Static |
+            (prepared ? 0 : MethodAttributes.SpecialName | MethodAttributes.RTSpecialName), module.TypeSystem.Void, []);
         var createLink = module.ImportReference(typeof(Func<Delegate, Delegate, Delegate>)
             .GetConstructor([typeof(object), typeof(IntPtr)])!);
-        Rewrite(initialize,
+        var setup = new List<Instruction>
+        {
             Instruction.Create(OpCodes.Ldstr, key), Instruction.Create(OpCodes.Call, ImportSlotMethod(module, nameof(ManagedHookSlot.For))),
             Instruction.Create(OpCodes.Dup), Instruction.Create(OpCodes.Stsfld, slot),
             Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, originalCall),
             Instruction.Create(OpCodes.Newobj, createOrig),
             Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, link),
-            Instruction.Create(OpCodes.Newobj, createLink),
-            Instruction.Create(OpCodes.Callvirt, ImportSlotMethod(module, nameof(ManagedHookSlot.Bind))),
-            Instruction.Create(OpCodes.Ret));
+            Instruction.Create(OpCodes.Newobj, createLink)
+        };
+        if (prepared)
+        {
+            setup.AddRange([
+                Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Ldftn, updateChain!),
+                Instruction.Create(OpCodes.Newobj, module.ImportReference(typeof(Action<Delegate>).GetConstructor([typeof(object), typeof(IntPtr)])!))
+            ]);
+        }
+        setup.Add(Instruction.Create(OpCodes.Callvirt, ImportSlotMethod(module, prepared ? nameof(ManagedHookSlot.BindPublished) : nameof(ManagedHookSlot.Bind))));
+        setup.Add(Instruction.Create(OpCodes.Ret));
+        Rewrite(initialize, setup.ToArray());
 
         var noHook = Instruction.Create(OpCodes.Pop);
         Instruction[] Arguments() => (target.HasThis ? new[] { Instruction.Create(OpCodes.Ldarg_0) } : [])
             .Concat(LoadParameters(target)).ToArray();
-        Rewrite(target, new[]
+        var readChain = prepared
+            ? new[] { Instruction.Create(OpCodes.Volatile), Instruction.Create(OpCodes.Ldsfld, chain) }
+            : new[] { Instruction.Create(OpCodes.Ldsfld, slot), Instruction.Create(OpCodes.Callvirt, ImportSlotMethod(module, "get_Current")) };
+        Rewrite(target, readChain.Concat(new[]
         {
-            Instruction.Create(OpCodes.Ldsfld, slot),
-            Instruction.Create(OpCodes.Callvirt, ImportSlotMethod(module, "get_Current")),
             Instruction.Create(OpCodes.Dup), Instruction.Create(OpCodes.Brfalse, noHook),
             Instruction.Create(OpCodes.Castclass, origType)
-        }.Concat(Arguments()).Append(Instruction.Create(OpCodes.Callvirt, invokeOrig))
+        }).Concat(Arguments()).Append(Instruction.Create(OpCodes.Callvirt, invokeOrig))
             .Append(Instruction.Create(OpCodes.Ret)).Append(noHook)
             .Concat(Arguments()).Append(Instruction.Create(OpCodes.Call, original)).Append(Instruction.Create(OpCodes.Ret)).ToArray());
+        return initialize;
     }
 
     private static MethodDefinition AddMethod(TypeDefinition owner, string name, MethodAttributes attributes,

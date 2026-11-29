@@ -205,8 +205,6 @@ internal static partial class DesktopPatches
             using var file = File.Create(Path.Combine(output, resource.Name));
             stream.CopyTo(file);
         }
-        if (onHooks is not null)
-            PatchManagedOnHooks(module, output, onHooks);
 
         var jsonPath = Path.Combine(output, "Newtonsoft.Json.dll");
         using (var json = AssemblyDefinition.ReadAssembly(jsonPath, new ReaderParameters { InMemory = true }))
@@ -234,6 +232,7 @@ internal static partial class DesktopPatches
         using var reLogic = AssemblyDefinition.ReadAssembly(Path.Combine(output, "ReLogic.dll"));
         PatchFna(fna, reLogic, Path.Combine(output, "FNA.dll"), legacy: true);
         PatchLegacyMenuPresentation(module);
+        PatchManagedOnHooks(module, output, onHooks ?? ["*"]);
         Write(game, Path.Combine(output, TModLoaderCompatibility.LegacyExecutable));
     }
     private static void PatchLegacyBackspace(MethodDefinition input)

@@ -15,34 +15,86 @@ internal static partial class DesktopPatches
         if (game.Name.Name != "Terraria" || game.Name.Version != new Version(1,3,5,3))
             throw new InvalidDataException("Expected the prepared Legacy Terraria 1.3.5.3 assembly.");
         var existing = game.MainModule.GetTypes().Where(t => t.Name.StartsWith("<RALHook>", StringComparison.Ordinal))
-            .SelectMany(t => t.Methods).Where(m => m.Name == ".cctor")
+            .SelectMany(t => t.Methods).Where(m => m.Name is ".cctor" or "Initialize")
             .SelectMany(m => m.Body.Instructions).Where(i => i.OpCode == OpCodes.Ldstr)
-            .Select(i => (string)i.Operand).Where(s => s.StartsWith("On.Terraria.", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+            .Select(i => (string)i.Operand).Where(s => s.StartsWith("On.", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
         if (existing.Count == 0) throw new InvalidDataException("Expected an existing managed hook profile; prepare a fresh profile instead.");
-        var required = File.ReadAllLines(manifestPath).Select(s => s.Trim()).Where(s => s.Length > 0 && !s.StartsWith('#')).ToHashSet(StringComparer.Ordinal);
-        var all = existing.Union(required).Order(StringComparer.Ordinal).ToArray();
-        foreach (var key in all)
-        {
-            var parts = key.Split("::");
-            if (parts.Length != 2 || !parts[0].StartsWith("On.Terraria.", StringComparison.Ordinal)) throw new InvalidDataException("Invalid hook target: " + key);
-            var type = hooks.MainModule.GetType(parts[0]) ?? throw new InvalidDataException("Missing hook type: " + key);
-            var add = type.Methods.Single(m => m.Name == "add_" + parts[1]);
-            var remove = type.Methods.Single(m => m.Name == "remove_" + parts[1]);
-            if (!existing.Contains(key))
-            {
-                var source = (MethodReference)add.Body.Instructions.Single(i => i.OpCode == OpCodes.Ldtoken && i.Operand is MethodReference).Operand;
-                var target = game.MainModule.GetType(source.DeclaringType.FullName).Methods.Single(m => m.FullName == source.FullName);
-                if (!target.HasBody || target.IsConstructor || target.HasGenericParameters || target.DeclaringType.HasGenericParameters || target.DeclaringType.IsValueType)
-                    throw new NotSupportedException("Unsupported managed hook target: " + target.FullName);
-                GenerateHookWrapper(target, type.NestedTypes.Single(t => t.Name == "orig_"+parts[1]), type.NestedTypes.Single(t => t.Name == "hook_"+parts[1]), key);
-            }
-            RewriteAccessor(add,key,nameof(ManagedHookSlot.Add));
-            RewriteAccessor(remove,key,nameof(ManagedHookSlot.Remove));
-        }
+        var requested = manifestPath == "*" ? new[] { "*" } : File.ReadAllLines(manifestPath);
+        var all = PrepareHookSurface(game.MainModule, hooks.MainModule, requested, existing, out var rejected);
         Directory.CreateDirectory(output);
         Write(game,Path.Combine(output,"tModLoader.Legacy.exe"));
         Write(hooks,Path.Combine(output,"TerrariaHooks.dll"));
         File.WriteAllLines(Path.Combine(output,"managed-hooks.txt"),all);
-        Console.WriteLine($"Preserved {existing.Count} managed hooks; added {all.Length-existing.Count}; all {required.Count} requested targets covered.");
+        File.WriteAllLines(Path.Combine(output,"unsupported-hooks.txt"), rejected);
+        Console.WriteLine($"Prepared {all.Length} hooks; {rejected.Length} unsupported targets explicitly guarded.");
+    }
+
+    private static string[] PrepareHookSurface(ModuleDefinition game, ModuleDefinition hooks,
+        IEnumerable<string> requested, HashSet<string> existing, out string[] rejected)
+    {
+        var keys = requested.Select(s => s.Trim()).Where(s => s.Length > 0 && !s.StartsWith('#')).ToHashSet(StringComparer.Ordinal);
+        var complete = keys.Contains("*");
+        var supported = new List<string>();
+        var failures = new List<string>();
+        var binders = new List<(string Key, MethodDefinition Binder)>();
+        foreach (var type in hooks.GetTypes().Where(t => t.FullName.StartsWith("On.", StringComparison.Ordinal)).ToArray())
+        foreach (var add in type.Methods.Where(m => m.Name.StartsWith("add_", StringComparison.Ordinal)).ToArray())
+        {
+            var name = add.Name[4..];
+            var key = type.FullName + "::" + name;
+            if (!complete && !keys.Contains(key) && !existing.Contains(key)) continue;
+            var remove = type.Methods.Single(m => m.Name == "remove_" + name);
+            string? reason = null;
+            if (!existing.Contains(key))
+            {
+                var source = add.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldtoken)
+                    .Select(i => i.Operand).OfType<MethodReference>().SingleOrDefault();
+                var target = source is null ? null : game.GetType(source.DeclaringType.FullName)?.Methods.SingleOrDefault(m => m.FullName == source.FullName);
+                reason = target is null ? "target not present in this game assembly" :
+                    target.IsConstructor ? "constructor hooks require separate preparation" :
+                    !target.HasBody ? "target has no managed body" :
+                    target.HasGenericParameters || target.DeclaringType.HasGenericParameters ? "generic target" :
+                    target.DeclaringType.IsValueType ? "value-type receiver" : null;
+                if (reason is null)
+                    binders.Add((key, GenerateHookWrapper(target!, type.NestedTypes.Single(t => t.Name == "orig_" + name),
+                        type.NestedTypes.Single(t => t.Name == "hook_" + name), key, prepared: true)));
+            }
+            if (reason is not null)
+            {
+                var message = $"Managed hook {key} is unsupported: {reason}.";
+                failures.Add(message);
+                Rewrite(add, Instruction.Create(OpCodes.Ldstr, message), Instruction.Create(OpCodes.Newobj,
+                    hooks.ImportReference(typeof(NotSupportedException).GetConstructor([typeof(string)])!)), Instruction.Create(OpCodes.Throw));
+                Rewrite(remove, Instruction.Create(OpCodes.Ret));
+                continue;
+            }
+            supported.Add(key);
+            RewriteAccessor(add, key, nameof(ManagedHookSlot.Add));
+            RewriteAccessor(remove, key, nameof(ManagedHookSlot.Remove));
+        }
+        if (!complete && keys.Except(supported).Any()) throw new InvalidDataException("Requested hook could not be prepared: " + string.Join(", ", keys.Except(supported)));
+        if (binders.Count > 0)
+        {
+            var registry = new TypeDefinition("", "<RALPreparedHooks>", TypeAttributes.NotPublic | TypeAttributes.Abstract | TypeAttributes.Sealed, game.TypeSystem.Object);
+            game.Types.Add(registry);
+            var initialize = AddMethod(registry, "Register", MethodAttributes.Assembly | MethodAttributes.Static, game.TypeSystem.Void, []);
+            foreach (var batch in binders.Chunk(128))
+            {
+                var chunk = AddMethod(registry, "Register" + registry.Methods.Count, MethodAttributes.Private | MethodAttributes.Static, game.TypeSystem.Void, []);
+                foreach (var (key, binder) in batch)
+                {
+                    chunk.Body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, key));
+                    chunk.Body.Instructions.Add(Instruction.Create(OpCodes.Ldtoken, binder.DeclaringType));
+                    chunk.Body.Instructions.Add(Instruction.Create(OpCodes.Call, game.ImportReference(typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!)));
+                    chunk.Body.Instructions.Add(Instruction.Create(OpCodes.Call, ImportSlotMethod(game, nameof(ManagedHookSlot.RegisterPrepared))));
+                }
+                chunk.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                initialize.Body.Instructions.Add(Instruction.Create(OpCodes.Call, chunk));
+            }
+            initialize.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+            game.EntryPoint.Body.GetILProcessor().InsertBefore(game.EntryPoint.Body.Instructions[0], Instruction.Create(OpCodes.Call, initialize));
+        }
+        rejected = failures.Order(StringComparer.Ordinal).ToArray();
+        return supported.Order(StringComparer.Ordinal).ToArray();
     }
 }
