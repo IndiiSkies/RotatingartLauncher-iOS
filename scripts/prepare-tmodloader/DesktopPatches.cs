@@ -484,7 +484,10 @@ internal static partial class DesktopPatches
             normal, Instruction.Create(OpCodes.Call, (MethodReference)resolve.Operand), Instruction.Create(OpCodes.Ret));
         resolve.Operand = helper;
         if (legacy)
+        {
             PatchLegacyFnaDeferredTextures(module);
+            PatchVanillaTextures(module);
+        }
         Write(fna, target);
     }
 

@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-memory", var memorySource, var memoryOutput])
+{
+    DesktopPatches.PrepareLegacyMemory(memorySource, memoryOutput);
+    return 0;
+}
+
 if (args is ["--legacy-display", var displaySource, var displayOutput])
 {
     DesktopPatches.PrepareLegacyDisplay(displaySource, displayOutput);
