@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repair a private debug IPA with a matched prepared Legacy FNA/helper pair."""
 import argparse,pathlib,plistlib,shutil,subprocess,tempfile,zipfile,hashlib
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('ipa',type=pathlib.Path);p.add_argument('output',type=pathlib.Path);p.add_argument('--fna',required=True,type=pathlib.Path);p.add_argument('--helper',required=True,type=pathlib.Path);p.add_argument('--sign',required=True);p.add_argument('--game',type=pathlib.Path);p.add_argument('--hooks',type=pathlib.Path);a=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('ipa',type=pathlib.Path);p.add_argument('output',type=pathlib.Path);p.add_argument('--fna',required=True,type=pathlib.Path);p.add_argument('--helper',required=True,type=pathlib.Path);p.add_argument('--sign',required=True);p.add_argument('--game',type=pathlib.Path);p.add_argument('--hooks',type=pathlib.Path);p.add_argument('--max-bytes',type=int);a=p.parse_args()
 if bool(a.game) != bool(a.hooks):p.error('--game and --hooks must be supplied together')
 repo=pathlib.Path(__file__).resolve().parent.parent
 # Refuse the old vanilla FNA that caused deferred texture registration failures.
@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory(prefix='ral-repair-runtime-') as directory:
    assert z.testzip() is None
    for source,name in sources:
     assert hashlib.sha256(z.read('Payload/'+app.name+'/BundledGames/tModLoader-1.3/'+name)).digest()==hashlib.sha256(source.read_bytes()).digest()
+  if a.max_bytes is not None and temporary.stat().st_size > a.max_bytes:
+   raise ValueError(f"IPA exceeds size limit: {temporary.stat().st_size} > {a.max_bytes} bytes")
   temporary.replace(a.output)
  finally:
   if temporary.exists():temporary.unlink()

@@ -17,11 +17,22 @@ internal static partial class DesktopPatches
 
     private static void PatchLegacyDisplay(ModuleDefinition module)
     {
+        var entry = module.EntryPoint ?? throw new InvalidDataException("Missing game entry point");
+        var hasOrientation = entry.Body.Instructions.Any(i => i.Operand is MethodReference m &&
+            m.DeclaringType.FullName == typeof(LegacyDisplay).FullName && m.Name == nameof(LegacyDisplay.PrepareOrientation));
+        if (!hasOrientation)
+        {
+            entry.Body.GetILProcessor().InsertBefore(entry.Body.Instructions[0], Instruction.Create(OpCodes.Call,
+                module.ImportReference(typeof(LegacyDisplay).GetMethod(nameof(LegacyDisplay.PrepareOrientation))!)));
+        }
         var main = module.GetType("Terraria.Main") ?? throw new InvalidDataException("Missing Terraria.Main");
         var draw = main.Methods.Single(m => m.Name == "<RALOriginal>DrawMenu" ||
             (m.Name == "DrawMenu" && !main.Methods.Any(x => x.Name == "<RALOriginal>DrawMenu")));
         if (draw.Body.Instructions.Any(i => i.Operand is MethodReference m && m.DeclaringType.FullName == typeof(LegacyDisplay).FullName))
-            throw new InvalidDataException("Legacy display compatibility is already applied.");
+        {
+            if (hasOrientation) throw new InvalidDataException("Legacy display compatibility is already applied.");
+            return;
+        }
         draw.Body.SimplifyMacros();
         var il = draw.Body.GetILProcessor();
         var first = draw.Body.Instructions[0];
