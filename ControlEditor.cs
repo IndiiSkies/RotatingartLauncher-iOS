@@ -142,11 +142,15 @@ internal sealed class ControlEditor : UIView
     private void EditBinding(EditorControl? item, CGPoint point)
     {
         var alert = UIAlertController.Create(item is null ? "Add control" : "Edit control",
-            "Choose a key or hotkey, for example Ctrl+Shift+R.", UIAlertControllerStyle.Alert);
+            "Use any single key, such as R, or an optional hotkey such as Ctrl+R.", UIAlertControllerStyle.Alert);
         UITextField? keyField = null, labelField = null;
         alert.AddTextField(field =>
         {
-            keyField = field; field.Placeholder = "Key or hotkey"; field.Text = item?.Placement.Binding;
+            keyField = field; field.Placeholder = "Key (R) or hotkey (Ctrl+R)"; field.Text = item?.Placement.Binding;
+            // Keep the standard letter/number keyboard; special keys are only an accessory.
+            field.KeyboardType = UIKeyboardType.AsciiCapable;
+            field.InputView = null;
+            field.SpellCheckingType = UITextSpellCheckingType.No;
             field.AutocorrectionType = UITextAutocorrectionType.No;
             field.AutocapitalizationType = UITextAutocapitalizationType.None;
             field.InputAccessoryView = MakeHotkeyKeyboard(field);
@@ -170,7 +174,7 @@ internal sealed class ControlEditor : UIView
         });
         void Validate()
         {
-            try { parse((keyField!.Text ?? "").Trim().TrimEnd('+').Trim()); done.Enabled = true; alert.Message = "The game receives every key in the hotkey together."; }
+            try { parse((keyField!.Text ?? "").Trim().TrimEnd('+').Trim()); done.Enabled = true; alert.Message = "A single letter or number works by itself. Modifiers are optional."; }
             catch (FormatException error) { done.Enabled = false; alert.Message = error.Message; }
         }
         keyField!.EditingChanged += (_, _) => Validate();
@@ -182,13 +186,13 @@ internal sealed class ControlEditor : UIView
 
     private static UIView MakeHotkeyKeyboard(UITextField field)
     {
-        var accessory = new UIView(new CGRect(0, 0, 600, 112)) { BackgroundColor = UIColor.FromRGB(.09f, .12f, .17f),
+        var accessory = new UIView(new CGRect(0, 0, 600, 70)) { BackgroundColor = UIColor.FromRGB(.09f, .12f, .17f),
             AutoresizingMask = UIViewAutoresizing.FlexibleWidth };
         var label = new UILabel(new CGRect(12, 2, 500, 22)) { Text = "Ather2D Hotkey", TextColor = UIColor.White,
             Font = UIFont.BoldSystemFontOfSize(13), AutoresizingMask = UIViewAutoresizing.FlexibleWidth };
         accessory.AddSubview(label);
-        string[][] rows = [ ["Ctrl", "Shift", "Alt", "Cmd", "Escape", "Tab", "Return", "Space", "Backspace", "Delete"],
-            ["Left", "Up", "Down", "Right", "Home", "End", "PageUp", "PageDown", "Insert", "CapsLock", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Mouse Left", "Mouse Right", "Mouse Middle", "Plus"] ];
+        string[][] rows = [["Ctrl", "Shift", "Alt", "Cmd", "Escape", "Tab", "Return", "Space", "Backspace", "Delete",
+            "Left", "Up", "Down", "Right", "Home", "End", "PageUp", "PageDown", "Insert", "CapsLock", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Mouse Left", "Mouse Right", "Mouse Middle", "Plus"]];
         for (var row = 0; row < rows.Length; row++)
         {
             var scroll = new UIScrollView(new CGRect(0, 26 + row * 42, 600, 40)) { AutoresizingMask = UIViewAutoresizing.FlexibleWidth, ShowsHorizontalScrollIndicator = false };

@@ -1,7 +1,9 @@
 using RotatingArtLauncher;
 static void Check(bool pass,string message){if(!pass)throw new Exception(message);}
-var keys=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase){["Left Ctrl"]=224,["Left Shift"]=225,["Left Alt"]=226,["Left GUI"]=227,["R"]=21,["F12"]=69,["Escape"]=41,["Tab"]=43,["Left"]=80,["Mouse Right"]=-3,["="]=46};
+var keys=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase){["Left Ctrl"]=224,["Left Shift"]=225,["Left Alt"]=226,["Left GUI"]=227,["R"]=21,["1"]=30,["F12"]=69,["Escape"]=41,["Tab"]=43,["Left"]=80,["Mouse Right"]=-3,["="]=46};
 int Parse(string name)=>keys.GetValueOrDefault(name);
+Check(Hotkey.Parse("R",Parse).SequenceEqual(new[]{21}),"plain R must not require or emit modifiers");
+Check(Hotkey.Parse("1",Parse).SequenceEqual(new[]{30}),"number keys must work alone");
 Check(Hotkey.Parse("Ctrl+Shift+R",Parse).SequenceEqual(new[]{224,225,21}),"modifier chord not preserved");
 Check(Hotkey.Parse("Command+F12",Parse).SequenceEqual(new[]{227,69}),"special key alias failed");
 Check(Hotkey.Parse("Ctrl+Ctrl+R",Parse).SequenceEqual(new[]{224,21}),"duplicate key emitted");
