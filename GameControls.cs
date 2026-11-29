@@ -337,7 +337,9 @@ internal sealed class GameControls : IDisposable
         private bool aimAndUse = true;
         private bool controlsVisible = true;
 
-        private readonly record struct Contact(string Target, CGPoint Position);
+        private readonly record struct Contact(string Target, CGPoint Position, InventoryPress? Press = null);
+        private bool pendingInventoryTap;
+        private bool pendingInventoryRightTap;
 
         public TouchSurface(CGRect frame, UIView renderView, IReadOnlyDictionary<string, int> bindings, string pointerMode,
             bool twinStick, Func<(double X, double Y)>? readAimOrigin, Action changed,
@@ -475,7 +477,9 @@ internal sealed class GameControls : IDisposable
                 var target = TargetAt(point);
                 if (target is null || contacts.Values.Any(contact => contact.Target == target))
                     continue;
-                contacts[touch.Handle] = new Contact(target, point);
+                var press = scene == TouchScene.Inventory && target == Pointer
+                    ? new InventoryPress(Environment.TickCount64, (double)point.X, (double)point.Y) : null;
+                contacts[touch.Handle] = new Contact(target, point, press);
 
                 if (!HasAim() && (target == HudPointer ||
                     (target == Pointer && (!Gameplay || pointerMode != "Trackpad"))))
@@ -514,7 +518,15 @@ internal sealed class GameControls : IDisposable
                 if (!contacts.TryGetValue(touch.Handle, out var contact))
                     continue;
                 var point = touch.LocationInView(this);
-                if (contact.Target is Pointer or HudPointer)
+                if (contact.Press is { } press)
+                {
+                    var frame = SdlInput.FrameSerial();
+                    if (press.Move((double)point.X, (double)point.Y, frame))
+                        MovePointer(new CGPoint(press.OriginX, press.OriginY));
+                    else if (!press.Dragging || press.FollowDrag(frame))
+                        MovePointer(point);
+                }
+                else if (contact.Target is Pointer or HudPointer)
                 {
                     if (!HasAim())
                     {
@@ -547,6 +559,16 @@ internal sealed class GameControls : IDisposable
                 if (!contacts.Remove(touch.Handle, out var contact) || cancelled)
                     continue;
                 var point = touch.LocationInView(this);
+                if (contact.Press is { } press)
+                {
+                    press.Update(Environment.TickCount64);
+                    if (press.TapOnRelease || (press.RightClick && !press.RightClickObserved))
+                    {
+                        MovePointer(point);
+                        pendingInventoryTap |= press.TapOnRelease;
+                        pendingInventoryRightTap |= press.RightClick;
+                    }
+                }
                 if (contact.Target == Pause && pause.Frame.Contains(point))
                     requestPause?.Invoke();
                 if (contact.Target == AimMode && aimMode.Frame.Contains(point))
@@ -561,6 +583,8 @@ internal sealed class GameControls : IDisposable
 
         public void ClearTouches()
         {
+            pendingInventoryTap = false;
+            pendingInventoryRightTap = false;
             contacts.Clear();
             UpdateSticks();
         }
@@ -613,8 +637,34 @@ internal sealed class GameControls : IDisposable
                     result.Add(bindings["Use"]);
             }
 
+            if (pendingInventoryTap)
+            {
+                result.Add(-1);
+                pendingInventoryTap = false;
+            }
+            if (pendingInventoryRightTap)
+            {
+                result.Add(-3);
+                pendingInventoryRightTap = false;
+            }
             foreach (var contact in contacts.Values)
             {
+                if (contact.Press is { } press)
+                {
+                    press.Update(Environment.TickCount64);
+                    if (press.RightClick)
+                    {
+                        result.Add(-3); // Actual right mouse button, independent of Interact bindings.
+                        press.RightClickObserved = true;
+                    }
+                    else if (press.Dragging)
+                    {
+                        if (press.FollowDrag(SdlInput.FrameSerial()))
+                            MovePointer(new CGPoint(press.X, press.Y));
+                        result.Add(-1);
+                    }
+                    continue;
+                }
                 switch (contact.Target)
                 {
                     case MoveStick:
