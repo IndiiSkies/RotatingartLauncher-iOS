@@ -12,8 +12,8 @@ public static class LegacyDisplay
 
     public static void PrepareOrientation()
     {
-        if (OperatingSystem.IsIOS())
-            SetHint("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight");
+        // Compatibility entry point for previously prepared games. Leave SDL
+        // orientation selection to the app's existing supported orientations.
     }
 
     // The desktop menus require 600 logical pixels vertically. FNA scales this
@@ -59,10 +59,6 @@ public static class LegacyDisplay
         Console.WriteLine($"RAL: Legacy drawable {w}x{h}, logical display {size.Width}x{size.Height}");
     }
 
-    [DllImport("__Internal", EntryPoint = "SDL_SetHint")]
-    [return: MarshalAs(UnmanagedType.I1)]
-    private static extern bool SetHint([MarshalAs(UnmanagedType.LPUTF8Str)] string name,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
     [DllImport("__Internal", EntryPoint = "SDL_GetKeyboardFocus")]
     private static extern IntPtr GetKeyboardFocus();
     [DllImport("__Internal", EntryPoint = "SDL_GetWindowSizeInPixels")]

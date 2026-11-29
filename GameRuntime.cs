@@ -11,7 +11,6 @@ internal static class GameRuntime
 {
     [DllImport("__Internal", EntryPoint = "SDL_SetMainReady")]
     private static extern void SetMainReady();
-        SetHint("SDL_ORIENTATIONS", terrariaImage is not null || tModLoader ? "LandscapeLeft LandscapeRight" : "");
 
     [DllImport("__Internal", EntryPoint = "SDL_SetiOSEventPump")]
     private static extern void SetEventPump([MarshalAs(UnmanagedType.I1)] bool enabled);

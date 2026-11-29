@@ -4,6 +4,8 @@ Check(LegacyDisplay.Fit(896,414)==(1299,600),"XR display must fit desktop menu h
 Check(LegacyDisplay.Fit(1792,828)==(1792,828),"native landscape must remain unchanged");
 Check(LegacyDisplay.Fit(0,414)==(0,0),"transient zero-sized drawable must be ignored");
 Check(LegacyDisplay.Fit(640,480)==(800,600),"small drawable must preserve aspect ratio");
+Check(LegacyDisplay.Fit(414,896)==(800,1732),"portrait display must preserve orientation and aspect ratio");
+Check(LegacyDisplay.Fit(1024,768)==(1024,768),"iPad display must remain unchanged");
 var previous=Directory.GetCurrentDirectory();var temp=Path.Combine(Path.GetTempPath(),"ral-menu-test-"+Guid.NewGuid());
 Directory.CreateDirectory(Path.Combine(temp,"MenuAssets","Calamity"));Directory.SetCurrentDirectory(temp);
 try
