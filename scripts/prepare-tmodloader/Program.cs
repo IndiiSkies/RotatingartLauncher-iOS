@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-isolate-buffers", var isolationSource, var isolationDependencies, var isolationOutput])
+{
+    DesktopPatches.PrepareLegacyBufferIsolation(isolationSource, isolationDependencies, isolationOutput);
+    return 0;
+}
+
 if (args is ["--legacy-zip-read", var zipSource, var zipOutput])
 {
     DesktopPatches.PrepareLegacyZipRead(zipSource, zipOutput);
