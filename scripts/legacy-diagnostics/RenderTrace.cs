@@ -52,6 +52,26 @@ public static class RenderTrace
             }
             Add("drawExceptions",exceptionCount);Add("memory",Memory());
             Console.Error.WriteLine(sb.ToString());
+            var captureRoot=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var capture=Path.Combine(captureRoot,"ral-render-capture.request");
+            if(Read(main,"gameMenu") is false && File.Exists(capture))
+            {
+                File.Delete(capture);
+                foreach(var name in new[]{"blackTileTexture","blackTarget","tileTarget","wallTarget","backgroundTarget"})
+                {
+                    var texture=Read(main,name);
+                    if(texture is null || Read(texture,"IsDisposed") is true)continue;
+                    try
+                    {
+                        var save=texture.GetType().GetMethod("SaveAsPng",new[]{typeof(Stream),typeof(int),typeof(int)});
+                        if(save is null)continue;
+                        using var output=File.Create(Path.Combine(captureRoot,"ral-capture-"+name+".png"));
+                        save.Invoke(texture,new[]{output,Read(texture,"Width"),Read(texture,"Height")});
+                        Console.Error.WriteLine("RALDIAG CAPTURE "+name);
+                    }
+                    catch(Exception error){Console.Error.WriteLine("RALDIAG CAPTURE failed "+name+": "+error);}
+                }
+            }
         }
         catch (Exception e) { Console.Error.WriteLine("RALDIAG probe error: "+e.Message); }
     }
