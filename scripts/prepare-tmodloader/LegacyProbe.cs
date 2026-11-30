@@ -22,9 +22,11 @@ internal static partial class DesktopPatches
             (m.Name == "DoDraw" && !main.Methods.Any(x => x.Name == "<RALOriginal>DoDraw")));
         Entry(draw, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Call, frame));
         var catches = 0;
-        foreach (var method in main.Methods.Where(m => m.HasBody &&
+        foreach (var method in module.GetTypes().Where(t => t == main || t.FullName == "Terraria.Lighting")
+                     .SelectMany(t => t.Methods).Where(m => m.HasBody &&
+                     (m.DeclaringType.FullName == "Terraria.Lighting" ||
                      (m.Name.Contains("DrawBackground") || m.Name.Contains("RenderBackground") ||
-                      m.Name.Contains("RenderTiles") || m.Name.Contains("RenderWalls") || m.Name.Contains("DoDraw"))))
+                      m.Name.Contains("RenderTiles") || m.Name.Contains("RenderWalls") || m.Name.Contains("DoDraw")))))
         {
             method.Body.SimplifyMacros();
             foreach (var handler in method.Body.ExceptionHandlers.Where(h => h.HandlerType == ExceptionHandlerType.Catch))

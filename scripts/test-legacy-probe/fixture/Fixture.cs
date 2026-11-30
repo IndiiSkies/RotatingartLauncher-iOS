@@ -9,6 +9,7 @@ namespace Terraria {
   public void RenderTiles(){try{throw new IOException("hidden tiles");}catch(IOException){Caught++;}}
  }
  public static class TimeLogger {public static int Seen; public static void DrawException(Exception e){Seen++;}}
+ public static class Lighting {public static int Caught; public static void LightTiles(){try{throw new IndexOutOfRangeException("hidden lighting");}catch{Caught++;}}}
 }
 namespace Terraria.World.Generation {
  public class GenerationProgress {public int Count;}
