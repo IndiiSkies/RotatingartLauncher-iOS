@@ -17,8 +17,10 @@ The reference is `dist/debug-300-before-device-update.ipa`; do not overwrite it.
 - Preserve build-40 display/performance behavior. Keep all supported orientations.
 - Newer editable touch/controller controls, smart cursor, minimap, hotkey keyboard,
   long-hold right click, and managed hook fixes are required additions.
-- Retain the supported 3,839 On hooks and the later unsupported-IL subscription
-  fallback. Do not describe the fallback as general runtime IL-edit support.
+- Retain 3,839 supported On hooks and the exact XR IL-subscription fallback:
+  generic/non-generic HookEndpointManager.Modify must only log a warning and return;
+  Unmodify is a harmless no-op. No popup, termination or IL manipulator execution.
+  Original methods stay unchanged. Direct ILHook/native detours remain unsupported.
 - Keep world/terrain/font assets unchanged on disk; use archive compression.
   Retain the compressed 22,050 Hz mono music/sound package for the private <=300 MB IPA.
 - Run `python3 scripts/verify-legacy-baseline.py <ipa>` before delivering a private IPA.

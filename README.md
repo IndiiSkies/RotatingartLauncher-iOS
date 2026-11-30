@@ -126,7 +126,7 @@ For Fargo’s Mutant Mod v2.4.2, prepare the original Legacy archive with `dotne
 
 Append `--on-hooks scripts/legacy-mods/managed-hooks.txt` to the Legacy preparation command for the tested Legacy mod pack hook set. To provide a custom hook set, pass its manifest to `--on-hooks`. Put one event per line in the manifest, for example `On.Terraria.Item::AffixName`. For overloaded methods, use the event name from `TerrariaHooks.dll`, including its overload suffix. Lines beginning with `#` are comments.
 
-The game executes these hooks as managed delegates and supplies the original method through the usual `orig` parameter. Copy the prepared `TerrariaHooks.dll` together with `LegacyTextureStreaming.dll` and `tModLoader.Legacy.exe` when updating an existing folder. `IL.*` edits and direct MonoMod detours remain unsupported.
+The game executes these hooks as managed delegates and supplies the original method through the usual `orig` parameter. Copy the prepared `TerrariaHooks.dll` together with `LegacyTextureStreaming.dll` and `tModLoader.Legacy.exe` when updating an existing folder. Unsupported HookGen `IL.*` subscriptions use the XR warning-only fallback: generic and non-generic registration log a diagnostic and return without executing the manipulator; removal is harmless. The original method is unchanged, and the subscription generates no popup or termination. Direct `ILHook` construction and native MonoMod detours remain unsupported.
 
 The two local diagnostic mods are available in `dist/tModLoader-1.3-Mods`. **RAL Smoke Test** logs its load and setup callbacks. **RAL Runtime Hook Test** deliberately requests a runtime detour to exercise the loader's error handling. To rebuild them with Mono's C# compiler and Python 3, run:
 
