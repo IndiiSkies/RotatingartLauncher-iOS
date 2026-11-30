@@ -191,6 +191,32 @@ SDL_DECLSPEC bool RAL_MetalAvailable(void)
     return [device supportsFamily:MTLGPUFamilyApple3];
 }
 
+static UIScreen *RAL_GameScreen(void)
+{
+    UIWindow *window=(__bridge UIWindow*)RAL_GameWindow();
+    if(window.windowScene)return window.windowScene.screen;
+    for(UIScene *scene in UIApplication.sharedApplication.connectedScenes)
+        if([scene isKindOfClass:UIWindowScene.class] && scene.activationState==UISceneActivationStateForegroundActive)
+            return ((UIWindowScene*)scene).screen;
+    return nil;
+}
+
+SDL_DECLSPEC double RAL_HDRPotentialHeadroom(void)
+{
+#if TARGET_OS_SIMULATOR
+    return 1.0;
+#else
+    UIScreen *screen=RAL_GameScreen();
+    return screen ? screen.potentialEDRHeadroom : 1.0;
+#endif
+}
+
+SDL_DECLSPEC double RAL_HDRCurrentHeadroom(void)
+{
+    UIScreen *screen=RAL_GameScreen();
+    return screen ? screen.currentEDRHeadroom : 1.0;
+}
+
 double RAL_UIKitRenderScale(void)
 {
     const char *value = SDL_GetHint("RAL_RENDER_SCALE");

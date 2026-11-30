@@ -5,6 +5,8 @@ repo=pathlib.Path(__file__).resolve().parent.parent
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--app',required=True,type=pathlib.Path,help='Newly built native .app')
 p.add_argument('--helper',type=pathlib.Path,help='Optional helper override; must match the archived baseline hash')
+p.add_argument('--hdr-game',type=pathlib.Path,help='Approved HDR game executable; requires the complete HDR runtime')
+p.add_argument('--hdr-runtime',type=pathlib.Path,help='Directory containing approved HDR runtime DLLs')
 p.add_argument('--compatibility-ipa',required=True,type=pathlib.Path,help='Approved IPA supplying display/IL compatibility binaries')
 p.add_argument('--sign',required=True)
 p.add_argument('--entitlements',required=True,type=pathlib.Path)
@@ -33,6 +35,14 @@ with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
  if a.helper:
   if hashlib.sha256(a.helper.read_bytes()).hexdigest()!=m['helper_sha256']:raise ValueError('Helper differs from archived XR baseline')
   shutil.copy2(a.helper,app/'BundledGames/tModLoader-1.3/LegacyTextureStreaming.dll')
+ if bool(a.hdr_game)!=bool(a.hdr_runtime):raise ValueError('HDR game and runtime must be provided together')
+ if a.hdr_game:
+  if hashlib.sha256(a.hdr_game.read_bytes()).hexdigest() not in m.get('hdr_game_sha256',[]):raise ValueError('Unapproved HDR game')
+  shutil.copy2(a.hdr_game,app/'BundledGames/tModLoader-1.3/tModLoader.Legacy.exe')
+  for name,digest in m['hdr_runtime_sha256'].items():
+   data=(a.hdr_runtime/name).read_bytes()
+   if hashlib.sha256(data).hexdigest()!=digest:raise ValueError('Unapproved HDR runtime: '+name)
+   (app/'BundledGames/tModLoader-1.3'/name).write_bytes(data)
  if json.loads((app/'Assets/legacy-baseline.json').read_text())!=m:raise ValueError('Build the native app with the current baseline manifest')
  subprocess.run(['xattr','-cr',str(app)],check=True)
  subprocess.run(['codesign','--force','--sign',a.sign,'--entitlements',str(a.entitlements.resolve()),'--generate-entitlement-der','--timestamp=none',str(app)],check=True)

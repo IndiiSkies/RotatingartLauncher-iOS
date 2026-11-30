@@ -23,3 +23,13 @@ instructed otherwise. Keep that archive immutable. Do not return to build 40.
 - A refreshed signature or higher package build number does not authorize changing
   the archived runtime. Future packaging should use frozen engine/helper binaries.
 - Preserve mods, worlds, players, companion files and bindings during device changes.
+
+## Approved HDR extension
+
+The user verified the separate-batch comparison fixed cave rendering and explicitly
+requested true HDR lighting. The HDR game hashes/runtime DLLs in the manifest add
+that terrain fix and a raw floating-point light-grid pass before the HUD. Native
+Metal FP16/EDR output is gated by display capability, with Automatic/Off and SDR
+fallback. This extends the XR baseline; FNA, full streaming, assets, audio, hooks,
+IL fallback, and the frozen build-43 archive remain unchanged. Do not reintroduce
+the older failed buffer/rotation guesses or remove the user-verified fix.

@@ -219,6 +219,9 @@ if(NOT entry_source MATCHES "RAL_MeasurePresent")
     string(REPLACE "${swap_call}" "\textern void RAL_MeasurePresent(void);\n\tRAL_MeasurePresent();\n${swap_call}" entry_source "${entry_source}")
     file(WRITE "${fna3d_entry}" "${entry_source}")
 endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/patch-hdr.py" "${fna3d_SOURCE_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
 add_subdirectory("${fna3d_SOURCE_DIR}" "${fna3d_BINARY_DIR}")
 
 add_library(theorafile STATIC "${theorafile_SOURCE_DIR}/theorafile.c")

@@ -176,7 +176,7 @@ internal static class TerrariaCompatibility
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Terraria is imported at runtime and is never trimmed.")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The reflected type belongs to the imported executable.")]
-    public static Action TrackDrawable(Assembly assembly, bool preferPerformance)
+    public static Action TrackDrawable(Assembly assembly, bool preferPerformance, bool hdr = false)
     {
         var main = assembly.GetType("Terraria.Main", throwOnError: true)!;
         const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -195,7 +195,7 @@ internal static class TerrariaCompatibility
         var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
         var background = preferPerformance ? main.GetField("BackgroundEnabled", flags) : null;
         var frameSkip = preferPerformance ? main.GetField("FrameSkipMode", flags) : null;
-        var lowMemoryDevice = preferPerformance && !ObjCRuntime.Runtime.Arch.Equals(ObjCRuntime.Arch.SIMULATOR) &&
+        var lowMemoryDevice = preferPerformance && !hdr && !ObjCRuntime.Runtime.Arch.Equals(ObjCRuntime.Arch.SIMULATOR) &&
             Foundation.NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
         var lightingMode = lowMemoryDevice ? assembly.GetType("Terraria.Lighting")?.GetProperty("Mode", flags) : null;
         var lightingEveryFrame = lowMemoryDevice ? main.GetField("LightingEveryFrame", flags) : null;

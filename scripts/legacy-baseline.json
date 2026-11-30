@@ -10,22 +10,34 @@
   "fna_sha256": "ffc577221d26613a9eb5559911af8dfbdf56b9aba2e1c673742933f02082c79e",
   "hooks_sha256": "f990de2dd2d1ae8ea8b0360536630d55cc894fa49610b47e3a903bccf12bf4ff",
   "allowed_game_sha256": [
-    "76b75213b17e35020a3cdf65f7ac016ae07fbcce32665e7e25b4b714940c279e"
+    "76b75213b17e35020a3cdf65f7ac016ae07fbcce32665e7e25b4b714940c279e",
+    "e19e94030f7c9a0f143a1651cf12705b2774a99e8fa94f20479758a1b9e4c201"
   ],
   "detours_sha256": "35225b56b749d3e29410cfe127c165a56b2ee55ad24b674be4c2ac36d21aa690",
   "settings": {
     "Performance": "On",
     "TextureMemory": "Automatic",
-    "RenderScale": "Automatic"
+    "RenderScale": "Automatic",
+    "HDR": "Automatic"
   },
   "vanilla_font_streaming": true,
   "allowed_game_changes": [
-    "Use the archived XR game executable; no experimental terrain buffer or rotation patches."
+    "Archived XR engine, full image/font streaming and original hook/IL fallback remain pinned.",
+    "User-verified independent vertex/index batches prevent cave rendering corruption.",
+    "HDR transfers unclamped engine lighting before the HUD; native FP16/EDR path has SDR fallback."
   ],
   "graphics_index_sha256": "b90a0a6f98db787ef6fde2b76fe5c327d4bfea691b4a29da04ed58fc00980926",
   "graphics_index_files": 15470,
   "audio_index_sha256": "716dc045d007d7a6615016109aff95e3fd26d7ae69f3b338108c3534c9b6bec6",
   "audio_index_files": 854,
   "helper_sha256": "f8ad13aa064b172ff47db8817a3d44a5ea1cd939ee12fdf12b1a211cd6355a19",
-  "launcher_sha256": "40fa9bd1edc524b3a3d3cf21758c69c5fb65f6305b7eec12984758d754c40d7e"
+  "launcher_sha256": "40fa9bd1edc524b3a3d3cf21758c69c5fb65f6305b7eec12984758d754c40d7e",
+  "hdr_game_sha256": [
+    "e19e94030f7c9a0f143a1651cf12705b2774a99e8fa94f20479758a1b9e4c201"
+  ],
+  "hdr_runtime_sha256": {
+    "LegacyHDR.dll": "535997f831931fe8e7295b1f9a33145c24a84df130cd0d5f0b4f2fb44d3d72c0",
+    "LegacyDiagnostics.dll": "75c7e350e069c979c9170d93dba9eef8296484c2386dfca41f902c8544c47463",
+    "Ionic.Zip.Reduced.dll": "ca45b58e167ee97f8215e1c184c6f4c2aa7b0a5843f25c602ccff99f7d6cbd41"
+  }
 }

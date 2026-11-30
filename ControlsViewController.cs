@@ -5,8 +5,8 @@ namespace RotatingArtLauncher;
 
 internal sealed class ControlsViewController(InputProfile profile, bool terraria, bool tModLoader) : UITableViewController(UITableViewStyle.InsetGrouped)
 {
-    private static readonly string[] ModeLabels = ["On-screen controls", "Touch pointer", "Controller right stick", "Render scale", "Graphics backend", "tModLoader performance mode", "Texture memory"];
-    private static readonly string[] ModeIds = ["Touch", "Pointer", "Stick", "RenderScale", "Renderer", "Performance", "TextureMemory"];
+    private static readonly string[] ModeLabels = ["On-screen controls", "Touch pointer", "Controller right stick", "Render scale", "Graphics backend", "tModLoader performance mode", "Texture memory", "HDR lighting"];
+    private static readonly string[] ModeIds = ["Touch", "Pointer", "Stick", "RenderScale", "Renderer", "Performance", "TextureMemory", "HDR"];
 
     public override void ViewDidLoad()
     {
@@ -18,7 +18,7 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
 
     public override nint RowsInSection(UITableView tableView, nint section) => section switch
     {
-        0 => tModLoader ? ModeIds.Length : terraria ? ModeIds.Length - 2 : 3,
+        0 => tModLoader ? ModeIds.Length : terraria ? 5 : 3,
         1 => InputProfile.TouchBindings.Length,
         _ => InputProfile.ControllerButtons.Length
     };
@@ -62,6 +62,8 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
         {
             if (id == "TextureMemory")
                 alert.Message = "Compress reduces graphics memory on supported Metal devices and may slightly change texture colors. Automatic enables it on supported devices with 4 GB of RAM or less.";
+            if (id == "HDR")
+                alert.Message = "Automatic preserves brighter world lighting on HDR-capable displays using Metal. The HUD stays at normal brightness. Other displays use SDR. Takes effect next launch.";
             string[] options = id switch
             {
                 "Pointer" => ["Tap and drag", "Aim only", "Trackpad"],
@@ -69,6 +71,7 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
                 "RenderScale" => ["Automatic", "50%", "75%", "Native"],
                 "Renderer" => ["Automatic", "OpenGL ES"],
                 "TextureMemory" => ["Automatic", "Compress", "Full precision"],
+                "HDR" => ["Automatic", "Off"],
                 _ => ["On", "Off"]
             };
             foreach (var option in options)
@@ -126,7 +129,7 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
             {
                 "Pointer" => terraria ? "Aim only" : "Tap and drag",
                 "Stick" => "In-game binding",
-                "RenderScale" or "Renderer" or "TextureMemory" => "Automatic",
+                "RenderScale" or "Renderer" or "TextureMemory" or "HDR" => "Automatic",
                 "Performance" => "On",
                 _ => "On"
             });

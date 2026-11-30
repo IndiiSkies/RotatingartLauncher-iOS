@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-hdr", var hdrSource, var hdrDependencies, var hdrOutput])
+{
+    DesktopPatches.PrepareLegacyHdr(hdrSource,hdrDependencies,hdrOutput);
+    return 0;
+}
+
 if (args is ["--legacy-isolate-buffers", var isolationSource, var isolationDependencies, var isolationOutput])
 {
     DesktopPatches.PrepareLegacyBufferIsolation(isolationSource, isolationDependencies, isolationOutput);

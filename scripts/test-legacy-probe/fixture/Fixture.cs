@@ -6,6 +6,7 @@ namespace Terraria {
   public static Player[] player=[new()];
   public int renderCount=42;
   public void DoDraw(){RenderBackground();OldDrawBackground();RenderTiles();}
+  public void DrawInterface(){}
   public void RenderBackground(){try{throw new InvalidOperationException("hidden background");}catch{Caught++;}}
   public void OldDrawBackground(){try{try{throw new ArgumentException("hidden nested");}catch(ArgumentException){Caught++;}}finally{Finalized++;}}
   public void RenderTiles(){try{throw new IOException("hidden tiles");}catch(IOException){Caught++;}}

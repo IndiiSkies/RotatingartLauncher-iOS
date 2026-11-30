@@ -45,6 +45,11 @@ internal static class GameRuntime
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
         var useMetal = (terrariaImage is not null || tModLoader) && profile.Get("Renderer") != "OpenGL ES" &&
             SdlInput.MetalAvailable();
+        var hdr = useMetal && tModLoader && profile.Get("HDR", "Automatic") != "Off" &&
+            SdlInput.HdrPotentialHeadroom() > 1.0;
+        SetHint("RAL_HDR_LIGHTING", hdr ? "1" : "0");
+        SetHint("FNA3D_ENABLE_HDR_COLORSPACE", hdr ? "1" : "0");
+        Console.WriteLine($"RAL: HDR lighting {(hdr ? "enabled" : "SDR fallback")}");
         // The archived XR build is the runtime baseline; see scripts/legacy-baseline.json.
         var preferPerformance = tModLoader && profile.Get("Performance", "On") != "Off";
         var limitedMemory = NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
@@ -103,7 +108,7 @@ internal static class GameRuntime
             }
             if (terrariaImage is not null || tModLoader)
             {
-                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly, preferPerformance);
+                controls.UpdateDisplay = TerrariaCompatibility.TrackDrawable(assembly, preferPerformance, hdr);
                 controls.ReadTouchScene = TerrariaCompatibility.TrackTouchScene(assembly);
                 controls.ReadAimOrigin = TerrariaCompatibility.TrackAimOrigin(assembly);
                 controls.FaceAim = TerrariaCompatibility.TrackAimFacing(assembly);
@@ -153,6 +158,8 @@ internal static class GameRuntime
                 Environment.SetEnvironmentVariable("FNA_GRAPHICS_ENABLE_HIGHDPI", previousHighDpi);
             SetHint("RAL_GAME_ROOT", "");
             SetHint("RAL_RENDER_SCALE", "1");
+            SetHint("RAL_HDR_LIGHTING", "0");
+            SetHint("FNA3D_ENABLE_HDR_COLORSPACE", "0");
             SetEventPump(false);
             Directory.SetCurrentDirectory(previousDirectory);
         }

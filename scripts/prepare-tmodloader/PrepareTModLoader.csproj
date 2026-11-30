@@ -13,4 +13,5 @@
     <None Include="$(Pkglog4net)/lib/netstandard2.0/log4net.dll" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../TModLoaderCompatibility.cs" />
   </ItemGroup>
+  <ItemGroup><ProjectReference Include="../legacy-hdr/LegacyHDR.csproj" /></ItemGroup>
 </Project>

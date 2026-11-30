@@ -6,7 +6,7 @@
     <ApplicationId>com.ralaunch.ios</ApplicationId>
     <ApplicationTitle>Ather2D</ApplicationTitle>
     <ApplicationDisplayVersion>0.1.27</ApplicationDisplayVersion>
-    <ApplicationVersion>47</ApplicationVersion>
+    <ApplicationVersion>48</ApplicationVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseInterpreter>true</UseInterpreter>

@@ -1,0 +1,20 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using LegacyHDR;
+var context=new AssemblyLoadContext("hdr-copy-test",true);
+context.Resolving+=(_,name)=>name.Name=="LegacyHDR"?typeof(HdrLighting).Assembly:null;
+var assembly=context.LoadFromAssemblyPath(Path.GetFullPath(args[0]));
+var lighting=assembly.GetType("Terraria.Lighting",true)!;
+var states=(Array)lighting.GetField("states")!.GetValue(null)!;
+var row=(Array)states.GetValue(3)!;var cell=row.GetValue(4)!;
+cell.GetType().GetField("r")!.SetValue(cell,3.5f);
+cell.GetType().GetField("g")!.SetValue(cell,0.125f);
+cell.GetType().GetField("b")!.SetValue(cell,0f);
+var copy=lighting.GetMethod("RALCopyHDRLight")!.CreateDelegate<Action<float[],int,int,int,int,float>>();
+var output=Enumerable.Repeat(-999f,2*3*4+1).ToArray();copy(output,3,4,2,3,1.2f);
+Check(Math.Abs(output[0]-4.2f)<0.00001,"HDR light was clipped before transfer");
+Check(Math.Abs(output[1]-0.15f)<0.00001 && output[2]==0 && output[3]==1,"low light, black or alpha changed");
+Check(Math.Abs(output[4]-0.6f)<0.00001 && Math.Abs(output[8]-0.6f)<0.00001,"cropped grid is not row-major");
+Check(output[^1]==-999f,"copy overran the grid");
+Console.WriteLine("PASS: actual patched game IL preserves 4.2 HDR light, low light and black; cropped grid layout and bounds are correct");
+static void Check(bool pass,string message){if(!pass)throw new Exception(message);}

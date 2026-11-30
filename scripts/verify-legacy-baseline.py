@@ -19,7 +19,11 @@ with zipfile.ZipFile(a.ipa) as z:
   check(hashlib.sha256(z.read(root+'RotatingArtLauncher.iOS.dll')).hexdigest()==m['launcher_sha256'],'Unmarked package does not contain the archived XR launcher')
  for name,key in [('FNA.dll','fna_sha256'),('TerrariaHooks.dll','hooks_sha256'),('MonoMod.RuntimeDetour.dll','detours_sha256')]:
   check(hashlib.sha256(z.read(game+name)).hexdigest()==m[key],name+' differs from the required baseline')
- check(hashlib.sha256(z.read(game+'tModLoader.Legacy.exe')).hexdigest() in m['allowed_game_sha256'],'Game executable contains changes outside the approved baseline')
+ game_hash=hashlib.sha256(z.read(game+'tModLoader.Legacy.exe')).hexdigest()
+ check(game_hash in m['allowed_game_sha256'],'Game executable contains changes outside the approved baseline')
+ if game_hash in m.get('hdr_game_sha256',[]):
+  for name,digest in m['hdr_runtime_sha256'].items():
+   check(hashlib.sha256(z.read(game+name)).hexdigest()==digest,'Missing or mismatched HDR runtime: '+name)
  if 'helper_sha256' in m:
   check(hashlib.sha256(z.read(game+'LegacyTextureStreaming.dll')).hexdigest()==m['helper_sha256'],'Streaming helper differs from the archived XR version')
  for key,prefixes in [('graphics_index_sha256',('Images/','Fonts/')),('audio_index_sha256',('Sounds/','Wave Bank.xwb','Sound Bank.xsb'))]:
