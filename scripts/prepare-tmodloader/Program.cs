@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-tile-buffers", var tileSource, var tileFna, var tileOutput])
+{
+    DesktopPatches.PrepareLegacyTileBuffers(tileSource, tileFna, tileOutput);
+    return 0;
+}
+
 if (args is ["--legacy-skip-il", var ilSource, var ilOutput])
 {
     DesktopPatches.PrepareLegacyIlHookFallback(ilSource, ilOutput);

@@ -84,6 +84,7 @@ internal static partial class DesktopPatches
         Rewrite(module.EntryPoint, Instruction.Create(OpCodes.Call, codePages), Instruction.Create(OpCodes.Call, registerEncoding),
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
             Instruction.Create(OpCodes.Call, Method("Terraria.Program", "LaunchGame")), Instruction.Create(OpCodes.Ret));
+        PatchLegacyTileBuffers(module, fna);
         PatchLegacyTextureDispatch(module);
         PatchLegacyDeferredTextures(module);
         PatchArchiveReads(module);
