@@ -45,12 +45,11 @@ internal static class GameRuntime
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
         var useMetal = (terrariaImage is not null || tModLoader) && profile.Get("Renderer") != "OpenGL ES" &&
             SdlInput.MetalAvailable();
-        var preferPerformance = tModLoader && profile.Get("Performance", "On") != "Off";
-        var limitedMemory = NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
+        var preferPerformance = tModLoader && profile.Get("Performance", "Off") == "On";
         var compressTextures = useMetal && tModLoader && (profile.Get("TextureMemory", "Automatic") switch
         {
             "Compress" => true,
-            "Automatic" => limitedMemory,
+            "Automatic" => false,
             _ => false
         });
         SetHint("RAL_COMPRESS_TEXTURES", compressTextures ? "1" : "0");

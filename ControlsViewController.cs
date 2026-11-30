@@ -61,7 +61,7 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
         if (indexPath.Section == 0)
         {
             if (id == "TextureMemory")
-                alert.Message = "Compress reduces graphics memory on supported Metal devices and may slightly change texture colors. Automatic enables it on supported devices with 4 GB of RAM or less.";
+                alert.Message = "Automatic keeps full texture precision. Compress is an optional memory-saving mode on supported Metal devices and may change texture colors.";
             string[] options = id switch
             {
                 "Pointer" => ["Tap and drag", "Aim only", "Trackpad"],
@@ -127,6 +127,7 @@ internal sealed class ControlsViewController(InputProfile profile, bool terraria
                 "Pointer" => terraria ? "Aim only" : "Tap and drag",
                 "Stick" => "In-game binding",
                 "RenderScale" or "Renderer" or "TextureMemory" => "Automatic",
+                "Performance" => "Off",
                 _ => "On"
             });
         }

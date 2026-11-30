@@ -9,7 +9,7 @@ public static class LegacyDisplay
     private const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
     private static Type? main;
     private static MethodInfo? setDisplay;
-    private static FieldInfo? screenWidth, screenHeight, modeCount, modeWidths, modeHeights, drawing;
+    private static FieldInfo? screenWidth, screenHeight, modeCount, modeWidths, modeHeights;
 
     public static void PrepareOrientation()
     {
@@ -38,7 +38,6 @@ public static class LegacyDisplay
             modeCount = main.GetField("numDisplayModes", Flags);
             modeWidths = main.GetField("displayWidth", Flags);
             modeHeights = main.GetField("displayHeight", Flags);
-            drawing = main.GetField("_isDrawingOrUpdating", Flags | BindingFlags.Instance);
         }
         var size = Fit(w, h);
         if (screenWidth is null || screenHeight is null || setDisplay is null) return;
@@ -53,9 +52,6 @@ public static class LegacyDisplay
             modeCount?.SetValue(null, 1);
         }
         if ((int)screenWidth.GetValue(null)! == size.Width && (int)screenHeight.GetValue(null)! == size.Height) return;
-        // The host applies the same sizing policy between frames. DrawMenu
-        // must not reset the graphics device while its SpriteBatch is active.
-        if (drawing?.GetValue(instance) is true) return;
         main!.GetField("maxScreenW", Flags)?.SetValue(null, Math.Max(size.Width, 1920));
         main.GetField("maxScreenH", Flags)?.SetValue(null, Math.Max(size.Height, 1200));
         setDisplay.Invoke(null, [size.Width, size.Height, false]);

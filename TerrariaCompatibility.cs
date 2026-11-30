@@ -190,11 +190,6 @@ internal static class TerrariaCompatibility
         var currentHeight = main.GetField("screenHeight", flags)!;
         var loaded = main.GetField("_isAsyncLoadComplete", flags) ??
             assembly.GetType("Terraria.Program")?.GetField("LoadedEverything", flags);
-        var drawing = main.GetField("_isDrawingOrUpdating", flags | BindingFlags.Instance);
-        var mainInstance = main.GetField("instance", flags);
-        var renderNow = main.GetField("renderNow", flags);
-        var gameMenu = main.GetField("gameMenu", flags);
-        var legacy = TModLoaderCompatibility.IsLegacy(assembly.Location);
         var setUiScale = main.GetProperty("UIScale", flags)!.SetMethod!.CreateDelegate<Action<float>>();
         var getUiScale = main.GetProperty("UIScale", flags)!.GetMethod!.CreateDelegate<Func<float>>();
         var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
@@ -210,25 +205,15 @@ internal static class TerrariaCompatibility
         {
             if (!SdlInput.DrawableSize(out var width, out var height) ||
                 width <= 0 || height <= 0 || applied == (width, height) ||
-                loaded?.GetValue(null) is not true ||
-                (mainInstance?.GetValue(null) is { } activeMain && drawing?.GetValue(activeMain) is true))
+                loaded?.GetValue(null) is not true)
                 return;
 
-            var drawable = (Width: width, Height: height);
-            if (legacy)
-                (width, height) = GameDisplaySize.FitLegacy(width, height);
+            applied = (width, height);
             maxWidth.SetValue(null, Math.Max(width, (int)maxWidth.GetValue(null)!));
             maxHeight.SetValue(null, Math.Max(height, (int)maxHeight.GetValue(null)!));
             minWidth.SetValue(null, Math.Min(width, (int)minWidth.GetValue(null)!));
             minHeight.SetValue(null, Math.Min(height, (int)minHeight.GetValue(null)!));
             setDisplayMode(width, height, false);
-            // A temporarily inactive game may decline the resize. Retry on a
-            // later tick rather than recording a size that was never applied.
-            if ((int)currentWidth.GetValue(null)! != width || (int)currentHeight.GetValue(null)! != height)
-                return;
-            applied = drawable;
-            if (gameMenu?.GetValue(null) is false)
-                renderNow?.SetValue(null, true);
             // Keep the game's menus and slots legible after changing the drawable.
             setUiScale(Math.Max(getUiScale(), Math.Clamp(height / 580f, 1f, 2f)));
             if (preferPerformance && !appliedPerformance)
@@ -248,7 +233,7 @@ internal static class TerrariaCompatibility
                 }
                 Console.WriteLine("RAL: tModLoader performance mode enabled");
             }
-            Console.WriteLine($"RAL: drawable {drawable.Width}x{drawable.Height}, Terraria {(int)currentWidth.GetValue(null)!}x{(int)currentHeight.GetValue(null)!}");
+            Console.WriteLine($"RAL: drawable {width}x{height}, Terraria {(int)currentWidth.GetValue(null)!}x{(int)currentHeight.GetValue(null)!}");
         };
     }
 }
