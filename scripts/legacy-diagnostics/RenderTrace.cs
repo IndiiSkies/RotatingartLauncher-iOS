@@ -33,8 +33,22 @@ public static class RenderTrace
             var lighting = type.Assembly.GetType("Terraria.Lighting");
             if (lighting is not null)
             {
-                foreach (var name in new[] { "lightMode", "brightness", "defBrightness", "firstTileX", "firstTileY", "lastTileX", "lastTileY" }) Add("lighting."+name,Read(lighting,name));
+                foreach (var name in new[] { "lightMode", "brightness", "defBrightness", "firstTileX", "firstTileY", "lastTileX", "lastTileY", "offScreenTiles", "LightingThreads", "firstToLightX7", "firstToLightY7", "maxRenderCount" }) Add("lighting."+name,Read(lighting,name));
                 if (Read(lighting,"states") is Array states) Add("lighting.states", states.Length+"x"+((states.Length>0?states.GetValue(0):null) is Array row?row.Length:0));
+                if (Read(main,"player") is Array players && Read(main,"myPlayer") is int playerIndex && playerIndex>=0 && playerIndex<players.Length && players.GetValue(playerIndex) is {} player)
+                {
+                    var position=Read(player,"position");
+                    if (Read(position,"X") is float px && Read(position,"Y") is float py)
+                    {
+                        var tx=(int)((px+10)/16);var ty=(int)((py+21)/16);
+                        Add("player.tile",tx+","+ty);
+                        Add("player.light",LightSample(lighting,tx,ty));
+                        Add("player.lightLeft",LightSample(lighting,tx-8,ty));
+                        Add("player.lightRight",LightSample(lighting,tx+8,ty));
+                        Add("player.lightUp",LightSample(lighting,tx,ty-8));
+                        Add("player.lightDown",LightSample(lighting,tx,ty+8));
+                    }
+                }
             }
             Add("drawExceptions",exceptionCount);Add("memory",Memory());
             Console.Error.WriteLine(sb.ToString());
@@ -64,6 +78,14 @@ public static class RenderTrace
     }
 
     private static string Memory() => $"headroomMiB={(OperatingSystem.IsIOS()?(long)AvailableMemory()>>20:-1)} managedMiB={GC.GetTotalMemory(false)>>20} allocatedMiB={GC.GetTotalAllocatedBytes()>>20} fullGC={GC.CollectionCount(GC.MaxGeneration)}";
+    private static string LightSample(Type lighting,int x,int y)
+    {
+        if (Read(lighting,"firstTileX") is not int left || Read(lighting,"firstTileY") is not int top || Read(lighting,"offScreenTiles") is not int border || Read(lighting,"states") is not Array states) return "unavailable";
+        x=x-left+border;y=y-top+border;
+        if(x<0||x>=states.Length||states.GetValue(x) is not Array row||y<0||y>=row.Length)return "out-of-bounds:"+x+","+y;
+        var cell=row.GetValue(y);
+        return string.Join(",",new[]{"r","g","b","r2","g2","b2","stopLight"}.Select(n=>n+":"+Read(cell,n)));
+    }
     private static string Texture(object? value) => value is null?"null":$"{Read(value,"Width")}x{Read(value,"Height")},disposed:{Read(value,"IsDisposed")},format:{Read(value,"Format")},handle:{Read(value,"texture")},deferred:{Read(value,"deferredUpload") is not null}";
     private static object? Read(object? owner,string name)
     {

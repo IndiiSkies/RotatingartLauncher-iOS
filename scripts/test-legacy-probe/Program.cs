@@ -20,6 +20,7 @@ try{
 var text=errors.ToString();
 Check(text.Contains("RALDIAG FRAME")&&text.Contains("screen=800x600"),"missing frame snapshot");
 Check(text.Contains("renderCount=42")&&!text.Contains("probe error"),"instance fields were not read from the game instance");
+Check(text.Contains("player.tile=10,11")&&text.Contains("player.light=r:0.5,g:0.25,b:0.125"),"lighting samples did not use the player's tile and light-array origin");
 Check(text.Contains("hidden background")&&text.Contains("hidden nested")&&text.Contains("hidden tiles"),"swallowed errors were not logged");
 Check(text.Contains("hidden lighting"),"swallowed lighting errors were not logged");
 Check(text.Contains("RALDIAG WORLDGEN Fixture terrain"),"missing generation pass snapshot");
