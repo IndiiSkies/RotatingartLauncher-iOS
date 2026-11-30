@@ -1,6 +1,12 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-skip-il", var ilSource, var ilOutput])
+{
+    DesktopPatches.PrepareLegacyIlHookFallback(ilSource, ilOutput);
+    return 0;
+}
+
 if (args is ["--legacy-memory", var memorySource, var memoryOutput])
 {
     DesktopPatches.PrepareLegacyMemory(memorySource, memoryOutput);

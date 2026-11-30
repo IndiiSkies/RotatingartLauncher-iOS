@@ -444,21 +444,7 @@ internal static partial class DesktopPatches
                 Instruction.Create(OpCodes.Ldstr, DetourError), Instruction.Create(OpCodes.Newobj, error),
                 Instruction.Create(OpCodes.Throw));
         }
-        if (legacy)
-        {
-            // HookGen IL events can be optional mod features. Leave the original
-            // method intact and let loading continue when they subscribe.
-            var endpoints = module.GetType("MonoMod.RuntimeDetour.HookGen.HookEndpointManager");
-            var modify = endpoints.Methods.Single(method => method.Name == "Modify" && !method.HasGenericParameters);
-            var unmodify = endpoints.Methods.Single(method => method.Name == "Unmodify" && !method.HasGenericParameters);
-            var errorWriter = module.ImportReference(typeof(Console).GetProperty(nameof(Console.Error))!.GetMethod!);
-            var warn = module.ImportReference(typeof(TextWriter).GetMethod(nameof(TextWriter.WriteLine),
-                [typeof(string), typeof(object)])!);
-            Rewrite(modify, Instruction.Create(OpCodes.Call, errorWriter),
-                Instruction.Create(OpCodes.Ldstr, "RAL: skipped unsupported Legacy IL hook for {0}"),
-                Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Callvirt, warn), Instruction.Create(OpCodes.Ret));
-            Rewrite(unmodify, Instruction.Create(OpCodes.Ret));
-        }
+        if (legacy) SkipLegacyIlHooks(module);
         Write(detours, target);
     }
 
