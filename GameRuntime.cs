@@ -45,11 +45,13 @@ internal static class GameRuntime
         SetHint("SDL_ACCELEROMETER_AS_JOYSTICK", "0");
         var useMetal = (terrariaImage is not null || tModLoader) && profile.Get("Renderer") != "OpenGL ES" &&
             SdlInput.MetalAvailable();
-        var preferPerformance = tModLoader && profile.Get("Performance", "Off") == "On";
+        // Build 40 is the established runtime baseline; see scripts/legacy-baseline.json.
+        var preferPerformance = tModLoader && profile.Get("Performance", "On") != "Off";
+        var limitedMemory = NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
         var compressTextures = useMetal && tModLoader && (profile.Get("TextureMemory", "Automatic") switch
         {
             "Compress" => true,
-            "Automatic" => false,
+            "Automatic" => limitedMemory,
             _ => false
         });
         SetHint("RAL_COMPRESS_TEXTURES", compressTextures ? "1" : "0");

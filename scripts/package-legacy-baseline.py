@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Package a native app with the pinned build-40 game/audio assets and approved compatibility updates."""
+import argparse,hashlib,json,pathlib,plistlib,shutil,subprocess,sys,tempfile,zipfile
+repo=pathlib.Path(__file__).resolve().parent.parent
+p=argparse.ArgumentParser(description=__doc__)
+p.add_argument('--app',required=True,type=pathlib.Path,help='Newly built native .app')
+p.add_argument('--helper',required=True,type=pathlib.Path,help='Newly built LegacyTextureStreaming.dll')
+p.add_argument('--compatibility-ipa',required=True,type=pathlib.Path,help='Approved IPA supplying display/IL compatibility binaries')
+p.add_argument('--sign',required=True)
+p.add_argument('--entitlements',required=True,type=pathlib.Path)
+p.add_argument('--output',required=True,type=pathlib.Path)
+a=p.parse_args();m=json.loads((repo/'scripts/legacy-baseline.json').read_text())
+reference=repo/m['baseline']['ipa'];output=a.output.resolve()
+if output==reference.resolve():p.error('The reference baseline must remain immutable')
+with tempfile.TemporaryDirectory(prefix='ral-build40-package-') as directory:
+ stage=pathlib.Path(directory);app=stage/'Payload'/a.app.name
+ app.parent.mkdir();shutil.copytree(a.app,app,symlinks=True)
+ prefix='Payload/RotatingArtLauncher.iOS.app/'
+ with zipfile.ZipFile(reference) as z:
+  for item in z.infolist():
+   if not item.filename.startswith(prefix+'BundledGames/') or item.is_dir() or any(part.startswith('._') for part in pathlib.PurePosixPath(item.filename).parts):continue
+   relative=pathlib.PurePosixPath(item.filename.removeprefix(prefix));assert '..' not in relative.parts
+   target=app/relative;target.parent.mkdir(parents=True,exist_ok=True)
+   with z.open(item) as src,target.open('wb') as dst:shutil.copyfileobj(src,dst)
+   mode=(item.external_attr>>16)&0o777
+   if mode:target.chmod(mode)
+  (app/'embedded.mobileprovision').write_bytes(z.read(prefix+'embedded.mobileprovision'))
+ with zipfile.ZipFile(a.compatibility_ipa) as z:
+  for name,key in [('tModLoader.Legacy.exe','allowed_game_sha256'),('MonoMod.RuntimeDetour.dll','detours_sha256')]:
+   data=z.read(prefix+'BundledGames/tModLoader-1.3/'+name);digest=hashlib.sha256(data).hexdigest();expected=m[key]
+   if not (digest in expected if isinstance(expected,list) else digest==expected):raise ValueError('Unapproved compatibility binary: '+name)
+   (app/'BundledGames/tModLoader-1.3'/name).write_bytes(data)
+ shutil.copy2(a.helper,app/'BundledGames/tModLoader-1.3/LegacyTextureStreaming.dll')
+ if json.loads((app/'Assets/legacy-baseline.json').read_text())!=m:raise ValueError('Build the native app with the current baseline manifest')
+ subprocess.run(['xattr','-cr',str(app)],check=True)
+ subprocess.run(['codesign','--force','--sign',a.sign,'--entitlements',str(a.entitlements.resolve()),'--generate-entitlement-der','--timestamp=none',str(app)],check=True)
+ subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
+ output.parent.mkdir(parents=True,exist_ok=True);pending=output.with_name(output.name+'.pending')
+ if pending.exists():raise FileExistsError(pending)
+ try:
+  subprocess.run(['ditto','-c','-k','--keepParent',str(app.parent),str(pending)],check=True)
+  subprocess.run([sys.executable,str(repo/'scripts/verify-legacy-baseline.py'),str(pending)],check=True)
+  pending.replace(output)
+ finally:
+  if pending.exists():pending.unlink()
+ print('Signed baseline package:',output)

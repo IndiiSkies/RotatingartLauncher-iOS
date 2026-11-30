@@ -33,7 +33,7 @@ Select a game in the library and tap **Controls** before playing. The launcher s
 - Using a physical keyboard, mouse, or trackpad hides the touch controls. Touch the game screen to show them again. An active touch gesture keeps the controls visible until that gesture ends.
 - Terraria and tModLoader request the iOS keyboard when a game text field is active. Tap the keyboard icon at the bottom left to open it manually. Tap the icon above the keyboard to dismiss it.
 
-The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses native resolution with Metal on the simulator, 50% with OpenGL ES on the simulator, and 75% on physical devices. Select **Native** to use the full device resolution at any time. tModLoader’s optional **Performance mode** is off by default. When enabled, it uses 50% under **Automatic**, skips frames when needed, and reduces water effects while respecting the in-game background setting. Explicit render-scale selections take priority. Touch and pointer coordinates follow the window at every scale.
+The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses native resolution with Metal on the simulator, 50% with OpenGL ES on the simulator, and 75% on physical devices. Select **Native** to use the full device resolution at any time. tModLoader’s build-40 **Performance mode** defaults to On and uses 50% under **Automatic**, skips frames when needed, and reduces water and background effects. Explicit render-scale selections take priority. Touch and pointer coordinates follow the window at every scale.
 
 **Graphics backend → Automatic** selects Metal for the supported Terraria build when the GPU meets the required Metal family check. The launcher enables SDL's Metal backend on Apple2-capable iOS simulators for Terraria. **OpenGL ES** remains available as a manual compatibility option.
 
@@ -149,3 +149,7 @@ The interpreter and static native linking approach follows the [Microsoft iOS in
 ## License
 
 The port retains the upstream GPLv3 [license](LICENSE), icon and game labels. The native libraries retain their own [license notices](Assets/Notices). Supply your own game files.
+
+## Continuing private iPhone baseline
+
+Version 0.1.25 / build 40 is the required runtime baseline unless explicitly changed. New package build numbers retain its FNA, eager vanilla/font loading and automatic performance/texture-compression defaults, together with newer editable controls, hotkeys, smart cursor, minimap and long-hold right click. See [the baseline manifest](scripts/legacy-baseline.json) and [project guidance](AGENTS.md). Private IPAs must pass `python3 scripts/verify-legacy-baseline.py <ipa>` and remain at or below 300,000,000 bytes. The small package preserves graphics pixels and retains 22,050 Hz mono audio; it does not include the experimental XR/font-streaming paths.

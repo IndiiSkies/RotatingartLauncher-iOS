@@ -193,6 +193,7 @@ internal static class TerrariaCompatibility
         var setUiScale = main.GetProperty("UIScale", flags)!.SetMethod!.CreateDelegate<Action<float>>();
         var getUiScale = main.GetProperty("UIScale", flags)!.GetMethod!.CreateDelegate<Func<float>>();
         var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
+        var background = preferPerformance ? main.GetField("BackgroundEnabled", flags) : null;
         var frameSkip = preferPerformance ? main.GetField("FrameSkipMode", flags) : null;
         var lowMemoryDevice = preferPerformance && !ObjCRuntime.Runtime.Arch.Equals(ObjCRuntime.Arch.SIMULATOR) &&
             Foundation.NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
@@ -220,6 +221,7 @@ internal static class TerrariaCompatibility
             {
                 appliedPerformance = true;
                 waveQuality?.SetValue(null, 0);
+                background?.SetValue(null, false);
                 if (frameSkip is not null)
                     frameSkip.SetValue(null, frameSkip.FieldType.IsEnum ? Enum.ToObject(frameSkip.FieldType, 1) : 1);
                 if (lightingMode?.SetMethod is not null && lightingEveryFrame is not null && gameZoom is not null)

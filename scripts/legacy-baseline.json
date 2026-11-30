@@ -1,0 +1,29 @@
+{
+  "baseline": {
+    "version": "0.1.25",
+    "build": 40,
+    "ipa": "dist/debug-300-before-device-update.ipa"
+  },
+  "max_ipa_bytes": 300000000,
+  "fna_sha256": "c8b54085adf7c93402c41adde70040bf45ec4e25ec200fa7208d2a906f426df6",
+  "hooks_sha256": "f990de2dd2d1ae8ea8b0360536630d55cc894fa49610b47e3a903bccf12bf4ff",
+  "allowed_game_sha256": [
+    "73df5297038efe6ec8d99f561bb12a2325fe4b755d9e22d295fd97ec95e3c67b",
+    "76b75213b17e35020a3cdf65f7ac016ae07fbcce32665e7e25b4b714940c279e"
+  ],
+  "detours_sha256": "35225b56b749d3e29410cfe127c165a56b2ee55ad24b674be4c2ac36d21aa690",
+  "settings": {
+    "Performance": "On",
+    "TextureMemory": "Automatic",
+    "RenderScale": "Automatic"
+  },
+  "vanilla_font_streaming": false,
+  "allowed_game_changes": [
+    "orientation-lock removal in MonoLaunch.Main",
+    "menu sizing compatibility in Terraria.Main.<RALOriginal>DrawMenu"
+  ],
+  "graphics_index_sha256": "b90a0a6f98db787ef6fde2b76fe5c327d4bfea691b4a29da04ed58fc00980926",
+  "graphics_index_files": 15470,
+  "audio_index_sha256": "716dc045d007d7a6615016109aff95e3fd26d7ae69f3b338108c3534c9b6bec6",
+  "audio_index_files": 854
+}

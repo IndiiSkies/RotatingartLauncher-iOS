@@ -2,8 +2,8 @@ namespace RotatingArtLauncher;
 
 internal static class GameDisplaySize
 {
-    // Legacy's desktop UI needs an 800x600 canvas. Use one policy in menus
-    // and gameplay, including portrait rotation, without changing the aspect.
+    // Legacy's desktop menus need an 800x600 logical canvas. Preserve aspect
+    // ratio in both orientations without restricting supported orientations.
     public static (int Width, int Height) FitLegacy(int width, int height)
     {
         if (width <= 0 || height <= 0) return (0, 0);
