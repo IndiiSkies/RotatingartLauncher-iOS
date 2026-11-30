@@ -1,6 +1,18 @@
 using System.Security.Cryptography;
 using RotatingArtLauncher;
 
+if (args is ["--legacy-zip-read", var zipSource, var zipOutput])
+{
+    DesktopPatches.PrepareLegacyZipRead(zipSource, zipOutput);
+    return 0;
+}
+
+if (args is ["--legacy-probe", var probeSource, var probeOutput])
+{
+    DesktopPatches.PrepareLegacyProbe(probeSource, probeOutput);
+    return 0;
+}
+
 if (args is ["--legacy-tile-buffers", var tileSource, var tileFna, var tileOutput])
 {
     DesktopPatches.PrepareLegacyTileBuffers(tileSource, tileFna, tileOutput);
