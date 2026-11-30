@@ -1,0 +1,25 @@
+---
+description: Required XR Legacy runtime baseline and private IPA constraints
+alwaysApply: true
+---
+
+# Legacy runtime baseline
+
+The user explicitly superseded build 40 on 2026-11-30 and requested the XR version.
+Use v0.1.27 / build 43 from `dist/debug-300-before-xr-rollback.ipa` unless explicitly
+instructed otherwise. Keep that archive immutable. Do not return to build 40.
+
+- Pin FNA, helper, game, On hooks and IL fallback to `scripts/legacy-baseline.json`.
+- Use the original XR image AND font streaming. Do not substitute font-only loading,
+  background exceptions, eager vanilla/font loading, or experimental buffer/rotation patches.
+- Defaults: Performance On, TextureMemory Automatic, RenderScale Automatic.
+- Keep all supported orientations and the archived editable controls, smart cursor,
+  minimap, hotkey keyboard and long-hold right click.
+- Keep 3,839 supported On hooks and the exact XR warning-only IL fallback:
+  HookEndpointManager.Modify logs and returns; Unmodify is harmless. No popup or
+  termination for those subscriptions. Direct native detours remain unsupported.
+- Keep graphics pixels and compressed audio unchanged; private IPA <=300,000,000 bytes.
+- Validate with `python3 scripts/verify-legacy-baseline.py <ipa>`.
+- A refreshed signature or higher package build number does not authorize changing
+  the archived runtime. Future packaging should use frozen engine/helper binaries.
+- Preserve mods, worlds, players, companion files and bindings during device changes.

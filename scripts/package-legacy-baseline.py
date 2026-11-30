@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Package a native app with the pinned build-40 game/audio assets and approved compatibility updates."""
+"""Package a native app with the pinned Legacy game/audio assets and approved compatibility updates."""
 import argparse,hashlib,json,pathlib,plistlib,shutil,subprocess,sys,tempfile,zipfile
 repo=pathlib.Path(__file__).resolve().parent.parent
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--app',required=True,type=pathlib.Path,help='Newly built native .app')
-p.add_argument('--helper',required=True,type=pathlib.Path,help='Newly built LegacyTextureStreaming.dll')
+p.add_argument('--helper',type=pathlib.Path,help='Optional helper override; must match the archived baseline hash')
 p.add_argument('--compatibility-ipa',required=True,type=pathlib.Path,help='Approved IPA supplying display/IL compatibility binaries')
 p.add_argument('--sign',required=True)
 p.add_argument('--entitlements',required=True,type=pathlib.Path)
@@ -12,7 +12,7 @@ p.add_argument('--output',required=True,type=pathlib.Path)
 a=p.parse_args();m=json.loads((repo/'scripts/legacy-baseline.json').read_text())
 reference=repo/m['baseline']['ipa'];output=a.output.resolve()
 if output==reference.resolve():p.error('The reference baseline must remain immutable')
-with tempfile.TemporaryDirectory(prefix='ral-build40-package-') as directory:
+with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
  stage=pathlib.Path(directory);app=stage/'Payload'/a.app.name
  app.parent.mkdir();shutil.copytree(a.app,app,symlinks=True)
  prefix='Payload/RotatingArtLauncher.iOS.app/'
@@ -30,7 +30,9 @@ with tempfile.TemporaryDirectory(prefix='ral-build40-package-') as directory:
    data=z.read(prefix+'BundledGames/tModLoader-1.3/'+name);digest=hashlib.sha256(data).hexdigest();expected=m[key]
    if not (digest in expected if isinstance(expected,list) else digest==expected):raise ValueError('Unapproved compatibility binary: '+name)
    (app/'BundledGames/tModLoader-1.3'/name).write_bytes(data)
- shutil.copy2(a.helper,app/'BundledGames/tModLoader-1.3/LegacyTextureStreaming.dll')
+ if a.helper:
+  if hashlib.sha256(a.helper.read_bytes()).hexdigest()!=m['helper_sha256']:raise ValueError('Helper differs from archived XR baseline')
+  shutil.copy2(a.helper,app/'BundledGames/tModLoader-1.3/LegacyTextureStreaming.dll')
  if json.loads((app/'Assets/legacy-baseline.json').read_text())!=m:raise ValueError('Build the native app with the current baseline manifest')
  subprocess.run(['xattr','-cr',str(app)],check=True)
  subprocess.run(['codesign','--force','--sign',a.sign,'--entitlements',str(a.entitlements.resolve()),'--generate-entitlement-der','--timestamp=none',str(app)],check=True)

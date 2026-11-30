@@ -20,8 +20,6 @@ using(var r=Input()){
  Check(r.ContentManager.Source!.IsDisposed,"temporary source leaked");Check(!texture.IsDisposed,"placeholder disposed");
  Check(r.ContentManager.Recorded==0,"temporary source retained in content manager");
 }
-foreach(var asset in new[]{"Images/Background_87", "images\\background_63"})
-using(var r=Input(asset)){Check(Read(r)==null&&r.BaseStream.Position==0,"background must use the normal reader without consuming its payload");}
 using(var r=Input("Models/Embedded")){Check(Read(r)==null&&r.BaseStream.Position==0,"embedded font texture deferred incorrectly");}
 using(var r=Input()){r.version=4;Check(Read(r)==null&&r.BaseStream.Position==0,"legacy XNB consumed before fallback");}
 using(var r=Input("Fonts/Mouse_Text",20)){

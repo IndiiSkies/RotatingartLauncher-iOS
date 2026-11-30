@@ -1,7 +1,8 @@
 # Project baseline
 
-Follow [.cursor/rules/legacy-build40-baseline.mdc](.cursor/rules/legacy-build40-baseline.mdc).
-The user selected build 40 as the continuing graphics/runtime baseline; newer input
-features and the <=300,000,000-byte private IPA package remain required.
-Runtime binary hashes and package invariants are in `scripts/legacy-baseline.json`.
-Do not switch to an XR/font-streaming experimental build without an explicit request.
+Follow [.cursor/rules/legacy-runtime-baseline.mdc](.cursor/rules/legacy-runtime-baseline.mdc).
+The user's current choice is the XR v0.1.27/build-43 runtime from
+`dist/debug-300-before-xr-rollback.ipa`, superseding the build-40 choice.
+Use `scripts/legacy-baseline.json` for pinned binaries, streaming settings and
+<=300,000,000-byte private IPA constraints. Do not switch to build 40, eager
+vanilla/font loading or a font-only experiment without an explicit request.

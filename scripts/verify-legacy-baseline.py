@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the user's build-40 runtime and <=300 MB private iPhone package."""
+"""Verify the user's pinned Legacy runtime and <=300 MB private iPhone package."""
 import argparse, hashlib, json, pathlib, plistlib, zipfile
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('ipa',type=pathlib.Path)
@@ -12,11 +12,16 @@ with zipfile.ZipFile(a.ipa) as z:
  roots=[n.removesuffix('Info.plist') for n in z.namelist() if n.startswith('Payload/') and n.count('/')==2 and n.endswith('.app/Info.plist')]
  check(len(roots)==1,'Expected one app payload')
  root=roots[0];game=root+'BundledGames/tModLoader-1.3/'
- check(root+'Assets/legacy-baseline.json' in z.namelist(),'Package is not marked as the continuing build-40 baseline')
- check(json.loads(z.read(root+'Assets/legacy-baseline.json'))==m,'Embedded baseline manifest differs from the required baseline')
+ marker=root+'Assets/legacy-baseline.json'
+ if marker in z.namelist():
+  check(json.loads(z.read(marker))==m,'Embedded baseline manifest differs from the required baseline')
+ else:
+  check(hashlib.sha256(z.read(root+'RotatingArtLauncher.iOS.dll')).hexdigest()==m['launcher_sha256'],'Unmarked package does not contain the archived XR launcher')
  for name,key in [('FNA.dll','fna_sha256'),('TerrariaHooks.dll','hooks_sha256'),('MonoMod.RuntimeDetour.dll','detours_sha256')]:
   check(hashlib.sha256(z.read(game+name)).hexdigest()==m[key],name+' differs from the required baseline')
  check(hashlib.sha256(z.read(game+'tModLoader.Legacy.exe')).hexdigest() in m['allowed_game_sha256'],'Game executable contains changes outside the approved baseline')
+ if 'helper_sha256' in m:
+  check(hashlib.sha256(z.read(game+'LegacyTextureStreaming.dll')).hexdigest()==m['helper_sha256'],'Streaming helper differs from the archived XR version')
  for key,prefixes in [('graphics_index_sha256',('Images/','Fonts/')),('audio_index_sha256',('Sounds/','Wave Bank.xwb','Sound Bank.xsb'))]:
   rows=[]
   for i in z.infolist():
@@ -27,5 +32,5 @@ with zipfile.ZipFile(a.ipa) as z:
  info=plistlib.loads(z.read(root+'Info.plist'))
  check({'UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'}<=set(info['UISupportedInterfaceOrientations']),'Supported iPhone orientations were restricted')
  check(z.testzip() is None,'Archive integrity check failed')
- print('PASS build-40 FNA, 3,839-hook library, IL fallback, approved display compatibility, unchanged graphics, compressed audio and all orientations')
+ print('PASS pinned '+m['baseline']['version']+'/build-'+str(m['baseline']['build'])+' runtime, streaming helper, On hooks, IL fallback, unchanged graphics/audio and orientations')
  print('IPA:',a.ipa.stat().st_size,'bytes; package build',info['CFBundleVersion'])

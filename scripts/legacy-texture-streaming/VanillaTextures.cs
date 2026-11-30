@@ -33,10 +33,6 @@ public static class VanillaTextures<T> where T : class, IDisposable
         if (materializing || existing is not null) return null;
         var asset = (string)AssetName.GetValue(input)!;
         var normalized = asset.Replace('\\', '/');
-        // Underground backgrounds are assembled into offscreen layers while
-        // batches are being submitted. Keep their upload on ContentManager's
-        // normal loading path rather than materializing inside sampler binding.
-        if (normalized.StartsWith("Images/Background_", StringComparison.OrdinalIgnoreCase)) return null;
         var fontPage = normalized.StartsWith("Fonts/", StringComparison.OrdinalIgnoreCase);
         if (!fontPage && !normalized.StartsWith("Images/", StringComparison.OrdinalIgnoreCase)) return null;
         var reader = (BinaryReader)input;

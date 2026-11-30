@@ -33,7 +33,7 @@ Select a game in the library and tap **Controls** before playing. The launcher s
 - Using a physical keyboard, mouse, or trackpad hides the touch controls. Touch the game screen to show them again. An active touch gesture keeps the controls visible until that gesture ends.
 - Terraria and tModLoader request the iOS keyboard when a game text field is active. Tap the keyboard icon at the bottom left to open it manually. Tap the icon above the keyboard to dismiss it.
 
-The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses native resolution with Metal on the simulator, 50% with OpenGL ES on the simulator, and 75% on physical devices. Select **Native** to use the full device resolution at any time. tModLoader’s build-40 **Performance mode** defaults to On and uses 50% under **Automatic**, skips frames when needed, and reduces water and background effects. Explicit render-scale selections take priority. Touch and pointer coordinates follow the window at every scale.
+The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses native resolution with Metal on the simulator, 50% with OpenGL ES on the simulator, and 75% on physical devices. Select **Native** to use the full device resolution at any time. tModLoader’s **Performance mode** defaults to On and uses 50% under **Automatic**, skips frames when needed, and reduces water and background effects. Explicit render-scale selections take priority. Touch and pointer coordinates follow the window at every scale.
 
 **Graphics backend → Automatic** selects Metal for the supported Terraria build when the GPU meets the required Metal family check. The launcher enables SDL's Metal backend on Apple2-capable iOS simulators for Terraria. **OpenGL ES** remains available as a manual compatibility option.
 
@@ -152,4 +152,11 @@ The port retains the upstream GPLv3 [license](LICENSE), icon and game labels. Th
 
 ## Continuing private iPhone baseline
 
-Version 0.1.25 / build 40 is the required runtime baseline unless explicitly changed. New package build numbers retain its FNA, eager vanilla/font loading and automatic performance/texture-compression defaults, together with newer editable controls, hotkeys, smart cursor, minimap and long-hold right click. See [the baseline manifest](scripts/legacy-baseline.json) and [project guidance](AGENTS.md). Private IPAs must pass `python3 scripts/verify-legacy-baseline.py <ipa>` and remain at or below 300,000,000 bytes. The small package preserves graphics pixels and retains 22,050 Hz mono audio; it does not include the experimental XR/font-streaming paths.
+The user superseded the build-40 selection and restored the XR v0.1.27/build-43
+runtime from `dist/debug-300-before-xr-rollback.ipa`. Keep that archive immutable.
+Use its complete image/font streaming, automatic performance/compression settings,
+editable controls and warning-only unsupported IL fallback. Do not substitute
+font-only or eager vanilla loading. [Project guidance](AGENTS.md) and the
+[baseline manifest](scripts/legacy-baseline.json) define the required binaries.
+Private IPAs must pass `python3 scripts/verify-legacy-baseline.py <ipa>` and stay
+at or below 300,000,000 bytes. Graphics and compressed audio remain unchanged.

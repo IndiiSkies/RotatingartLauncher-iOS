@@ -1,14 +1,15 @@
 {
   "baseline": {
-    "version": "0.1.25",
-    "build": 40,
-    "ipa": "dist/debug-300-before-device-update.ipa"
+    "version": "0.1.27",
+    "build": 43,
+    "ipa": "dist/debug-300-before-xr-rollback.ipa",
+    "ipa_sha256": "3add07c28176bc91eb96b1662c955790fd738eb33ae740a225f7eb517c3756b1",
+    "name": "XR build with complete vanilla/font streaming and warning-only IL fallback"
   },
   "max_ipa_bytes": 300000000,
-  "fna_sha256": "c8b54085adf7c93402c41adde70040bf45ec4e25ec200fa7208d2a906f426df6",
+  "fna_sha256": "ffc577221d26613a9eb5559911af8dfbdf56b9aba2e1c673742933f02082c79e",
   "hooks_sha256": "f990de2dd2d1ae8ea8b0360536630d55cc894fa49610b47e3a903bccf12bf4ff",
   "allowed_game_sha256": [
-    "73df5297038efe6ec8d99f561bb12a2325fe4b755d9e22d295fd97ec95e3c67b",
     "76b75213b17e35020a3cdf65f7ac016ae07fbcce32665e7e25b4b714940c279e"
   ],
   "detours_sha256": "35225b56b749d3e29410cfe127c165a56b2ee55ad24b674be4c2ac36d21aa690",
@@ -17,13 +18,14 @@
     "TextureMemory": "Automatic",
     "RenderScale": "Automatic"
   },
-  "vanilla_font_streaming": false,
+  "vanilla_font_streaming": true,
   "allowed_game_changes": [
-    "orientation-lock removal in MonoLaunch.Main",
-    "menu sizing compatibility in Terraria.Main.<RALOriginal>DrawMenu"
+    "Use the archived XR game executable; no experimental terrain buffer or rotation patches."
   ],
   "graphics_index_sha256": "b90a0a6f98db787ef6fde2b76fe5c327d4bfea691b4a29da04ed58fc00980926",
   "graphics_index_files": 15470,
   "audio_index_sha256": "716dc045d007d7a6615016109aff95e3fd26d7ae69f3b338108c3534c9b6bec6",
-  "audio_index_files": 854
+  "audio_index_files": 854,
+  "helper_sha256": "f8ad13aa064b172ff47db8817a3d44a5ea1cd939ee12fdf12b1a211cd6355a19",
+  "launcher_sha256": "40fa9bd1edc524b3a3d3cf21758c69c5fb65f6305b7eec12984758d754c40d7e"
 }

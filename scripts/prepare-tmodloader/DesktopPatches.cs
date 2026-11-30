@@ -472,6 +472,7 @@ internal static partial class DesktopPatches
         if (legacy)
         {
             PatchLegacyFnaDeferredTextures(module);
+            PatchVanillaTextures(module);
         }
         Write(fna, target);
     }
