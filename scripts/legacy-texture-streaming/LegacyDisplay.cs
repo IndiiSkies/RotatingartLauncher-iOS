@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using RotatingArtLauncher;
 
 namespace LegacyTextureStreaming;
 
@@ -8,7 +9,7 @@ public static class LegacyDisplay
     private const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
     private static Type? main;
     private static MethodInfo? setDisplay;
-    private static FieldInfo? screenWidth, screenHeight, modeCount, modeWidths, modeHeights;
+    private static FieldInfo? screenWidth, screenHeight, modeCount, modeWidths, modeHeights, drawing;
 
     public static void PrepareOrientation()
     {
@@ -20,9 +21,7 @@ public static class LegacyDisplay
     // backbuffer to the smaller iOS drawable during presentation.
     public static (int Width, int Height) Fit(int width, int height)
     {
-        if (width <= 0 || height <= 0) return (0, 0);
-        var scale = Math.Max(1d, Math.Max(800d / width, 600d / height));
-        return ((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale));
+        return GameDisplaySize.FitLegacy(width, height);
     }
 
     public static void Update(object instance)
@@ -39,6 +38,7 @@ public static class LegacyDisplay
             modeCount = main.GetField("numDisplayModes", Flags);
             modeWidths = main.GetField("displayWidth", Flags);
             modeHeights = main.GetField("displayHeight", Flags);
+            drawing = main.GetField("_isDrawingOrUpdating", Flags | BindingFlags.Instance);
         }
         var size = Fit(w, h);
         if (screenWidth is null || screenHeight is null || setDisplay is null) return;
@@ -53,6 +53,9 @@ public static class LegacyDisplay
             modeCount?.SetValue(null, 1);
         }
         if ((int)screenWidth.GetValue(null)! == size.Width && (int)screenHeight.GetValue(null)! == size.Height) return;
+        // The host applies the same sizing policy between frames. DrawMenu
+        // must not reset the graphics device while its SpriteBatch is active.
+        if (drawing?.GetValue(instance) is true) return;
         main!.GetField("maxScreenW", Flags)?.SetValue(null, Math.Max(size.Width, 1920));
         main.GetField("maxScreenH", Flags)?.SetValue(null, Math.Max(size.Height, 1200));
         setDisplay.Invoke(null, [size.Width, size.Height, false]);

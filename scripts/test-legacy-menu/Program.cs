@@ -6,6 +6,13 @@ Check(LegacyDisplay.Fit(0,414)==(0,0),"transient zero-sized drawable must be ign
 Check(LegacyDisplay.Fit(640,480)==(800,600),"small drawable must preserve aspect ratio");
 Check(LegacyDisplay.Fit(414,896)==(800,1732),"portrait display must preserve orientation and aspect ratio");
 Check(LegacyDisplay.Fit(1024,768)==(1024,768),"iPad display must remain unchanged");
+foreach(var size in new[]{(1266,585),(585,1266),(1266,585),(585,1266)})
+{
+ var fitted=LegacyDisplay.Fit(size.Item1,size.Item2);
+ Check(fitted.Width>=800&&fitted.Height>=600,"rotation violated desktop minimum dimensions");
+ Check(Math.Abs((double)fitted.Width/fitted.Height-(double)size.Item1/size.Item2)<.002,"rotation distorted aspect ratio");
+ Check(LegacyDisplay.Fit(fitted.Width,fitted.Height)==fitted,"menu and game sizing must agree on an already fitted canvas");
+}
 var previous=Directory.GetCurrentDirectory();var temp=Path.Combine(Path.GetTempPath(),"ral-menu-test-"+Guid.NewGuid());
 Directory.CreateDirectory(Path.Combine(temp,"MenuAssets","Calamity"));Directory.SetCurrentDirectory(temp);
 try
