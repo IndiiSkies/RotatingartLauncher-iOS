@@ -14,6 +14,12 @@ p.add_argument('--output',required=True,type=pathlib.Path)
 a=p.parse_args();m=json.loads((repo/'scripts/legacy-baseline.json').read_text())
 reference=repo/m['baseline']['ipa'];output=a.output.resolve()
 if output==reference.resolve():p.error('The reference baseline must remain immutable')
+channels=json.loads((repo/'scripts/launcher-channels.json').read_text())
+if output in {(repo/i['path']).resolve() for i in channels['ather2d_ios_release']['artifacts']}:
+ p.error('Preview must not overwrite a frozen Ather2D release artifact')
+info=plistlib.loads((a.app/'Info.plist').read_bytes())
+if info.get('CFBundleIdentifier')!=channels['preview']['bundle_id'] or info.get('CFBundleDisplayName')!=channels['preview']['name']:
+ p.error('Private package must use the tModLoader Preview name and bundle ID')
 with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
  stage=pathlib.Path(directory);app=stage/'Payload'/a.app.name
  app.parent.mkdir();shutil.copytree(a.app,app,symlinks=True)

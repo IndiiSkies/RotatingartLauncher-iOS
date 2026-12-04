@@ -1,5 +1,12 @@
 # Ather2D for iOS
 
+Current development is the private **tModLoader Preview 0.1.27 (build 48)**,
+bundle ID `com.ralaunch.tmltest`. The HDR and terrain-rendering work has **not**
+been merged into Ather2D. The frozen packaged Ather2D iOS release remains
+**0.1.6 (build 7)**, bundle ID `com.ralaunch.ios`; its desktop companion is 0.2.0.
+See [channel records](scripts/launcher-channels.json). Do not replace public
+companion launcher IPAs with Preview builds.
+
 ## Native desktop companion
 
 The 0.2.0 desktop helper is implemented in Rust for Windows x64, macOS Apple Silicon and Linux x64. See [helper/native/README.md](helper/native/README.md) for builds, signing, account-bound Gumroad OAuth and USB setup. Release archives include only the Rust desktop helper source.

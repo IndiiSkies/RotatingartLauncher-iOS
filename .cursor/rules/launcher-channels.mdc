@@ -1,0 +1,21 @@
+---
+description: Keep private tModLoader Preview and released Ather2D versions separate
+alwaysApply: true
+---
+
+# Launcher channels
+
+- The current development build is **tModLoader Preview**, private/non-release,
+  iOS v0.1.27/build 48, bundle ID `com.ralaunch.tmltest`.
+- The last packaged **Ather2D** iOS release is v0.1.6/build 7,
+  bundle ID `com.ralaunch.ios`, in `helper/runtime/launcher.ipa` and the native
+  companion's platform resource folders. Its desktop companion is separately 0.2.0.
+- Preview's HDR and verified terrain-buffer fix have NOT been merged into Ather2D.
+  Do not call this preview an Ather2D release or overwrite public launcher IPAs
+  with this checkout's builds. A merge/release requires a new user instruction.
+- Use `scripts/launcher-channels.json` for artifact identities and frozen release
+  hashes. Update Preview's record as it changes; retain Ather2D's frozen record
+  until an explicitly authorized release/merge.
+- Keep the separate bundle IDs and preserve Preview's existing application data.
+- The archived XR v0.1.27/build-43 engine remains Preview's base, extended by
+  the approved terrain fix and HDR work. It is not the current Preview package version.

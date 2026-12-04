@@ -1,0 +1,46 @@
+{
+  "ather2d_ios_release": {
+    "name": "Ather2D",
+    "version": "0.1.6",
+    "build": 7,
+    "bundle_id": "com.ralaunch.ios",
+    "artifacts": [
+      {
+        "path": "helper/runtime/launcher.ipa",
+        "sha256": "84dd2fd0e7f64ffe2d7322cb75fe31232b179922907150f0249b6e6ff3947228"
+      },
+      {
+        "path": "helper/native/build/resources/osx-arm64/runtime/launcher.ipa",
+        "sha256": "84dd2fd0e7f64ffe2d7322cb75fe31232b179922907150f0249b6e6ff3947228"
+      },
+      {
+        "path": "helper/native/build/resources/win-x64/runtime/launcher.ipa",
+        "sha256": "84dd2fd0e7f64ffe2d7322cb75fe31232b179922907150f0249b6e6ff3947228"
+      },
+      {
+        "path": "helper/native/build/resources/linux-x64/runtime/launcher.ipa",
+        "sha256": "84dd2fd0e7f64ffe2d7322cb75fe31232b179922907150f0249b6e6ff3947228"
+      }
+    ]
+  },
+  "ather2d_desktop_companion": {
+    "version": "0.2.0"
+  },
+  "preview": {
+    "name": "tModLoader Preview",
+    "version": "0.1.27",
+    "build": 48,
+    "bundle_id": "com.ralaunch.tmltest",
+    "private_non_release": true,
+    "merged_into_ather2d": false,
+    "artifact": "dist/tModLoader-Preview-0.1.27-48.ipa",
+    "base_engine_version": "0.1.27",
+    "base_engine_build": 43,
+    "changes": [
+      "User-verified terrain buffer isolation",
+      "HDR lighting in device testing"
+    ],
+    "ipa_bytes": 254985856,
+    "artifact_sha256": "ad963c528ab39cd40bafc54f8dbb1a0db83d624327b46be71a1cef1c5e3118c2"
+  }
+}

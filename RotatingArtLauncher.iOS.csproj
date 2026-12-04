@@ -3,8 +3,8 @@
     <TargetFramework>net10.0-ios</TargetFramework>
     <OutputType>Exe</OutputType>
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
-    <ApplicationId>com.ralaunch.ios</ApplicationId>
-    <ApplicationTitle>Ather2D</ApplicationTitle>
+    <ApplicationId>com.ralaunch.tmltest</ApplicationId>
+    <ApplicationTitle>tModLoader Preview</ApplicationTitle>
     <ApplicationDisplayVersion>0.1.27</ApplicationDisplayVersion>
     <ApplicationVersion>48</ApplicationVersion>
     <Nullable>enable</Nullable>

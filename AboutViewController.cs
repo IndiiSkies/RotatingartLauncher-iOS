@@ -41,16 +41,17 @@ internal sealed class InformationNavigation : WKNavigationDelegate
 
 internal sealed class AboutViewController : UIViewController
 {
+    private static string LauncherName => NSBundle.MainBundle.InfoDictionary?["CFBundleDisplayName"]?.ToString() ?? "tModLoader Preview";
     private WKWebView? web;
     private UIBarButtonItem? analytics;
     private readonly InformationNavigation navigation = new();
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title = "About Ather2D";
+        Title = "About " + LauncherName;
         View!.BackgroundColor = UIColor.SystemBackground;
         var description = new UILabel {
-            Text = "Ather2D runs your personally obtained tModLoader and Terraria files on iPhone using the FNA stack. Game files are installed separately by the desktop companion.",
+            Text = LauncherName + " runs your personally obtained tModLoader and Terraria files on iPhone using the FNA stack. Game files are installed separately by the desktop companion.",
             Lines = 0, Font = UIFont.PreferredSubheadline, TranslatesAutoresizingMaskIntoConstraints = false
         };
         using var config = new WKWebViewConfiguration { WebsiteDataStore = WKWebsiteDataStore.NonPersistentDataStore };
