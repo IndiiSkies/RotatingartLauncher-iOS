@@ -40,7 +40,15 @@
       "User-verified terrain buffer isolation",
       "HDR lighting in device testing"
     ],
-    "ipa_bytes": 254985856,
-    "artifact_sha256": "ad963c528ab39cd40bafc54f8dbb1a0db83d624327b46be71a1cef1c5e3118c2"
+    "ipa_bytes": 254242472,
+    "artifact_sha256": "663e7c1debde966e0827bee2d07c161c5e368f4fa77021d19abc07991cd5886a",
+    "provisioning": {
+      "updated": "2026-12-04",
+      "profile_uuid": "1636b4ea-f32f-4ac7-9435-57ec6ea34dab",
+      "expires_utc": "2027-12-04T16:17:20Z",
+      "added_device_udid": "00008160-001479D40E30000A",
+      "provisioned_device_count": 22,
+      "previous_devices_preserved": true
+    }
   }
 }

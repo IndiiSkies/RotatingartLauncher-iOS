@@ -10,6 +10,7 @@ p.add_argument('--hdr-runtime',type=pathlib.Path,help='Directory containing appr
 p.add_argument('--compatibility-ipa',required=True,type=pathlib.Path,help='Approved IPA supplying display/IL compatibility binaries')
 p.add_argument('--sign',required=True)
 p.add_argument('--entitlements',required=True,type=pathlib.Path)
+p.add_argument('--provisioning-profile',type=pathlib.Path,help='Refreshed Preview profile; otherwise use the locally cached profile recorded for Preview')
 p.add_argument('--output',required=True,type=pathlib.Path)
 a=p.parse_args();m=json.loads((repo/'scripts/legacy-baseline.json').read_text())
 reference=repo/m['baseline']['ipa'];output=a.output.resolve()
@@ -20,6 +21,18 @@ if output in {(repo/i['path']).resolve() for i in channels['ather2d_ios_release'
 info=plistlib.loads((a.app/'Info.plist').read_bytes())
 if info.get('CFBundleIdentifier')!=channels['preview']['bundle_id'] or info.get('CFBundleDisplayName')!=channels['preview']['name']:
  p.error('Private package must use the tModLoader Preview name and bundle ID')
+profile=a.provisioning_profile
+provisioning=channels['preview'].get('provisioning',{})
+if profile is None and provisioning.get('profile_uuid'):
+ for folder in [pathlib.Path.home()/'Library/Developer/Xcode/UserData/Provisioning Profiles',pathlib.Path.home()/'Library/MobileDevice/Provisioning Profiles']:
+  candidate=folder/(provisioning['profile_uuid']+'.mobileprovision')
+  if candidate.exists():profile=candidate;break
+if provisioning.get('added_device_udid') and profile is None:
+ p.error('The refreshed Preview profile is missing locally; provide --provisioning-profile')
+if profile:
+ provision=plistlib.loads(subprocess.check_output(['security','cms','-D','-i',str(profile)]))
+ if not provision['Entitlements']['application-identifier'].endswith('.'+info['CFBundleIdentifier']):p.error('Profile belongs to a different app')
+ if provisioning.get('added_device_udid') and provisioning['added_device_udid'] not in provision.get('ProvisionedDevices',[]):p.error('Profile is missing the newly provisioned Preview device')
 with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
  stage=pathlib.Path(directory);app=stage/'Payload'/a.app.name
  app.parent.mkdir();shutil.copytree(a.app,app,symlinks=True)
@@ -33,6 +46,7 @@ with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
    mode=(item.external_attr>>16)&0o777
    if mode:target.chmod(mode)
   (app/'embedded.mobileprovision').write_bytes(z.read(prefix+'embedded.mobileprovision'))
+ if profile:(app/'embedded.mobileprovision').write_bytes(profile.read_bytes())
  with zipfile.ZipFile(a.compatibility_ipa) as z:
   for name,key in [('tModLoader.Legacy.exe','allowed_game_sha256'),('MonoMod.RuntimeDetour.dll','detours_sha256')]:
    data=z.read(prefix+'BundledGames/tModLoader-1.3/'+name);digest=hashlib.sha256(data).hexdigest();expected=m[key]
