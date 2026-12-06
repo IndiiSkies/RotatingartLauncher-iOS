@@ -79,6 +79,12 @@ if (args is ["--calamity-legacy-skip-il-hooks", var mobileSource, var mobileOutp
     return 0;
 }
 
+if (args is ["--dbzcalamity-legacy", var dbzSource, var dbzOutput])
+{
+    DesktopPatches.PrepareLegacyDbzCalamity(dbzSource, dbzOutput);
+    return 0;
+}
+
 if (args is ["--fargo-legacy", var fargoSource, var fargoOutput])
 {
     DesktopPatches.PrepareLegacyFargo(fargoSource, fargoOutput);
@@ -111,6 +117,7 @@ if (args.Length != 3)
     Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-no-hooks <original CalamityMod.tmod> <new CalamityMod.tmod>");
     Console.Error.WriteLine("       PrepareTModLoader --calamity-legacy-skip-il-hooks <original CalamityMod.tmod> <new CalamityMod.tmod> [--optimize-boss-effects]");
     Console.Error.WriteLine("       PrepareTModLoader --fargo-legacy <original Fargowiltas.tmod> <new Fargowiltas.tmod>");
+    Console.Error.WriteLine("       PrepareTModLoader --dbzcalamity-legacy <original dbzcalamity.tmod> <new dbzcalamity.tmod>");
     return 2;
 }
 
