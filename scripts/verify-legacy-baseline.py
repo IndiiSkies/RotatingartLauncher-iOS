@@ -3,6 +3,7 @@
 import argparse, hashlib, json, pathlib, plistlib, zipfile
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('ipa',type=pathlib.Path)
+parser.add_argument('--memory-helper',action='store_true',help='Verify the opt-in bounded-upload helper profile')
 a=parser.parse_args()
 m=json.loads((pathlib.Path(__file__).parent/'legacy-baseline.json').read_text())
 def check(value,message):
@@ -25,7 +26,12 @@ with zipfile.ZipFile(a.ipa) as z:
   for name,digest in m['hdr_runtime_sha256'].items():
    check(hashlib.sha256(z.read(game+name)).hexdigest()==digest,'Missing or mismatched HDR runtime: '+name)
  if 'helper_sha256' in m:
-  check(hashlib.sha256(z.read(game+'LegacyTextureStreaming.dll')).hexdigest()==m['helper_sha256'],'Streaming helper differs from the archived XR version')
+  helper_hash=m['helper_sha256']
+  if a.memory_helper:
+   profile=json.loads((pathlib.Path(__file__).parent/'low-memory-helper.json').read_text())
+   check(json.loads(z.read(root+'Assets/low-memory-helper.json'))==profile,'Memory profile marker differs from the reviewed profile')
+   helper_hash=profile['helper_sha256']
+  check(hashlib.sha256(z.read(game+'LegacyTextureStreaming.dll')).hexdigest()==helper_hash,'Streaming helper differs from the selected XR profile')
  for key,prefixes in [('graphics_index_sha256',('Images/','Fonts/')),('audio_index_sha256',('Sounds/','Wave Bank.xwb','Sound Bank.xsb'))]:
   rows=[]
   for i in z.infolist():

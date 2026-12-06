@@ -5,6 +5,7 @@ repo=pathlib.Path(__file__).resolve().parent.parent
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--app',required=True,type=pathlib.Path,help='Newly built native .app')
 p.add_argument('--helper',type=pathlib.Path,help='Optional helper override; must match the archived baseline hash')
+p.add_argument('--memory-helper',type=pathlib.Path,help='Opt-in bounded-upload helper matching low-memory-helper.json')
 p.add_argument('--hdr-game',type=pathlib.Path,help='Approved HDR game executable; requires the complete HDR runtime')
 p.add_argument('--hdr-runtime',type=pathlib.Path,help='Directory containing approved HDR runtime DLLs')
 p.add_argument('--compatibility-ipa',required=True,type=pathlib.Path,help='Approved IPA supplying display/IL compatibility binaries')
@@ -14,6 +15,9 @@ p.add_argument('--provisioning-profile',type=pathlib.Path,help='Refreshed Previe
 p.add_argument('--output',required=True,type=pathlib.Path)
 a=p.parse_args();m=json.loads((repo/'scripts/legacy-baseline.json').read_text())
 reference=repo/m['baseline']['ipa'];output=a.output.resolve()
+if a.helper and a.memory_helper:p.error('Choose --helper or --memory-helper')
+memory_profile=json.loads((repo/'scripts/low-memory-helper.json').read_text()) if a.memory_helper else None
+if a.memory_helper and hashlib.sha256(a.memory_helper.read_bytes()).hexdigest()!=memory_profile['helper_sha256']:p.error('Memory helper does not match the reviewed low-memory profile')
 if output==reference.resolve():p.error('The reference baseline must remain immutable')
 channels=json.loads((repo/'scripts/launcher-channels.json').read_text())
 if output in {(repo/i['path']).resolve() for i in channels['ather2d_ios_release']['artifacts']}:
@@ -55,6 +59,9 @@ with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
  if a.helper:
   if hashlib.sha256(a.helper.read_bytes()).hexdigest()!=m['helper_sha256']:raise ValueError('Helper differs from archived XR baseline')
   shutil.copy2(a.helper,app/'BundledGames/tModLoader-1.3/LegacyTextureStreaming.dll')
+ if a.memory_helper:
+  shutil.copy2(a.memory_helper,app/'BundledGames/tModLoader-1.3/LegacyTextureStreaming.dll')
+  (app/'Assets/low-memory-helper.json').write_text(json.dumps(memory_profile,indent=2)+'\n')
  if bool(a.hdr_game)!=bool(a.hdr_runtime):raise ValueError('HDR game and runtime must be provided together')
  if a.hdr_game:
   if hashlib.sha256(a.hdr_game.read_bytes()).hexdigest() not in m.get('hdr_game_sha256',[]):raise ValueError('Unapproved HDR game')
@@ -71,7 +78,7 @@ with tempfile.TemporaryDirectory(prefix='ral-baseline-package-') as directory:
  if pending.exists():raise FileExistsError(pending)
  try:
   subprocess.run(['ditto','-c','-k','--keepParent',str(app.parent),str(pending)],check=True)
-  subprocess.run([sys.executable,str(repo/'scripts/verify-legacy-baseline.py'),str(pending)],check=True)
+  subprocess.run([sys.executable,str(repo/'scripts/verify-legacy-baseline.py'),str(pending),*(['--memory-helper'] if a.memory_helper else [])],check=True)
   pending.replace(output)
  finally:
   if pending.exists():pending.unlink()

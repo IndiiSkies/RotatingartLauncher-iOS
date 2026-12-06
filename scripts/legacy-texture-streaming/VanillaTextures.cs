@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Reflection;
 
 namespace LegacyTextureStreaming;
@@ -43,7 +42,7 @@ public static class VanillaTextures<T> where T : class, IDisposable
         var width = reader.ReadInt32(); var height = reader.ReadInt32(); var levels = reader.ReadInt32();
         if (width <= 0 || height <= 0 || levels <= 0 || levels > 32)
             throw new InvalidDataException($"Invalid XNB texture: {asset}");
-        var scratch = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        var scratch = TextureUploadBuffers.Rent(64 * 1024);
         try
         {
             for (var level = 0; level < levels; level++)
@@ -58,7 +57,7 @@ public static class VanillaTextures<T> where T : class, IDisposable
                 }
             }
         }
-        finally { ArrayPool<byte>.Shared.Return(scratch); }
+        finally { TextureUploadBuffers.Return(scratch); }
         var content = ContentManager.GetValue(input)!;
         var device = GetDevice.Invoke(content, null)!;
         T? target = null;

@@ -1,0 +1,9 @@
+{
+  "name": "XR bounded texture upload staging",
+  "helper_sha256": "cc1c1ee029fb2bfd33c98208dd8fc49e301934f783a6daaacb2af1706728ad9e",
+  "batch_bytes": 524288,
+  "small_upload_bytes": 131072,
+  "queued_small_uploads": 4,
+  "retained_arrays_per_bucket": 1,
+  "device_memory_savings_verified": false
+}

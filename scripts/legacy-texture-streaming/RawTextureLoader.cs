@@ -1,13 +1,12 @@
-using System.Buffers;
 using System.Reflection;
 
 namespace LegacyTextureStreaming;
 
 public static class RawTextureLoader
 {
-    private const int UploadBudget = 512 * 1024;
-    private const int QueuedUploadBudget = 128 * 1024;
-    private static readonly SemaphoreSlim SmallUploadSlots = new(16);
+    private const int UploadBudget = TextureUploadBuffers.BatchBytes;
+    private const int QueuedUploadBudget = TextureUploadBuffers.SmallBytes;
+    private static readonly SemaphoreSlim SmallUploadSlots = new(TextureUploadBuffers.QueuedSmallUploads);
 
     // LoadTexture closes the archive entry as soon as this method returns.
     // Read small sprites before returning and bound the pending uploads. Larger
@@ -53,7 +52,7 @@ public static class RawTextureLoader
         byte[]? pixels = null;
         try
         {
-            pixels = ArrayPool<byte>.Shared.Rent(length);
+            pixels = TextureUploadBuffers.Rent(length);
             stream.ReadExactly(pixels, 0, length);
             return await onGraphicsThread(() =>
             {
@@ -73,7 +72,7 @@ public static class RawTextureLoader
         finally
         {
             if (pixels is not null)
-                ArrayPool<byte>.Shared.Return(pixels);
+                TextureUploadBuffers.Return(pixels);
             SmallUploadSlots.Release();
         }
     }
@@ -83,7 +82,7 @@ public static class RawTextureLoader
     {
         var rowBytes = width * 4;
         var batchRows = Math.Min(height, UploadBudget / rowBytes);
-        var pixels = ArrayPool<byte>.Shared.Rent(rowBytes * batchRows);
+        var pixels = TextureUploadBuffers.Rent(rowBytes * batchRows);
         TTexture? texture = null;
         try
         {
@@ -116,7 +115,7 @@ public static class RawTextureLoader
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(pixels);
+            TextureUploadBuffers.Return(pixels);
         }
     }
 
