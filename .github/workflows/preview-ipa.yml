@@ -1,0 +1,118 @@
+name: Preview IPA prerelease
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      RAL_TERRARIA_EXE: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ vars.PREVIEW_XCODE_VERSION || '26.0.1' }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.100'
+      - name: Install build tools
+        run: |
+          brew install cmake ninja pkg-config icu4c
+          dotnet workload install ios --version 10.0.100
+          test "$(uname -m)" = arm64
+      - name: Download pinned bundled-game input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p .artifacts/preview-inputs
+          gh release download preview-build-inputs \
+            --pattern 'preview-base.ipa' --dir .artifacts/preview-inputs || {
+              echo '::error::Upload the pinned Preview IPA as preview-base.ipa to the draft release preview-build-inputs. See docs/preview-ipa-workflow.md.'
+              exit 1
+            }
+          python3 scripts/package-preview-prerelease.py --verify-input .artifacts/preview-inputs/preview-base.ipa
+      - name: Restore compiled CoreCLR framework
+        id: coreclr
+        uses: actions/cache@v4
+        with:
+          path: .artifacts/coreclr-experiment
+          key: preview-coreclr-v1-${{ runner.os }}-${{ runner.arch }}-${{ vars.PREVIEW_XCODE_VERSION || '26.0.1' }}-${{ hashFiles('scripts/prepare-dotnet-runtime.sh', 'scripts/build-coreclr-ios-jit.sh', 'scripts/patch-coreclr-ios-jit.py', 'scripts/coreclr-ios-code-pool.inc', 'scripts/prepare-coreclr-framework.sh', 'scripts/stage-coreclr-experiment.sh') }}
+      - name: Build pinned CoreCLR runtime
+        if: steps.coreclr.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/build-coreclr-ios-jit.sh -numproc 2
+          bash scripts/stage-coreclr-experiment.sh
+      # Always rebuild the host from this commit, including on a framework cache hit.
+      - name: Refresh native and managed JIT hosts
+        run: |
+          dotnet build scripts/coreclr-game-host/CoreClrGameHost.csproj -c Release
+          cp scripts/coreclr-game-host/bin/Release/net10.0/RAL.CoreClrHost.dll .artifacts/coreclr-experiment/managed/
+          xcrun clang -target arm64-apple-ios16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -O2 -fvisibility=default -c Native/CoreClrHost.c -o .artifacts/coreclr-experiment/CoreClrHost.o
+          xcrun ar rcs .artifacts/coreclr-experiment/libralcoreclrhost.a .artifacts/coreclr-experiment/CoreClrHost.o
+      - name: Build Preview with JIT and JITless
+        run: |
+          bash scripts/build-ios.sh ios-arm64 --artifacts-path "$PWD/.artifacts/preview-ci" \
+            -p:RALCoreClrExperimentDirectory="$PWD/.artifacts/coreclr-experiment" \
+            -p:EnableCodeSigning=false -p:BuildIpa=false
+      - name: Package both sideloadable variants
+        run: |
+          python3 scripts/package-preview-prerelease.py \
+            --app .artifacts/preview-ci/bin/RotatingArtLauncher.iOS/release_ios-arm64/RotatingArtLauncher.iOS.app \
+            --game-source .artifacts/preview-inputs/preview-base.ipa \
+            --output .artifacts/preview-prerelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-ipas-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .artifacts/preview-prerelease/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  prerelease:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-ipas-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release
+      - name: Publish Preview prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          tag="preview-${RUN_ID}-${RUN_ATTEMPT}"
+          cat > notes.md <<EOF
+          Automated tModLoader Preview build from commit ${COMMIT}.
+
+          - **Bundled:** includes the pinned Preview game and original streaming assets.
+          - **Game-free:** launcher only; import your own game files.
+          - Both contain the experimental JIT backend and JITless mode.
+          - IPAs require signing through a sideloading tool. No personal provisioning profile is included.
+          - Experimental JIT currently requires the matching development companion/debugger; AltServer-only JIT compatibility is not verified.
+
+          This is a Preview prerelease. It does not replace the Ather2D release.
+          Build: ${SERVER_URL}/${GH_REPO}/actions/runs/${RUN_ID}
+          EOF
+          gh release create "$tag" release/* --target "$COMMIT" \
+            --title "tModLoader Preview · ${COMMIT:0:7} · ${RUN_ID}.${RUN_ATTEMPT}" \
+            --notes-file notes.md --prerelease --latest=false

@@ -50,6 +50,8 @@ Choose **Render scale → Custom…** for an exact scale from **0.5× to 3× pix
 
 Use Xcode 26 with the iOS SDK, the .NET 10 SDK, CMake and Ninja. Select Xcode with `xcode-select` if your Mac has several Xcode installations.
 
+Every branch push can build bundled and game-free Preview IPAs and publish a GitHub prerelease through [the Preview IPA workflow](docs/preview-ipa-workflow.md). Set up its pinned bundled-game input once before the first run.
+
 ```sh
 dotnet workload install ios
 ./scripts/build-ios.sh iossimulator-arm64
