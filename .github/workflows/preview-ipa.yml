@@ -30,6 +30,19 @@ jobs:
           dotnet-version: '10.0.100'
       - name: Install build tools
         run: |
+          # setup-dotnet installs the SDK, but the CLI otherwise selects the
+          # highest installed SDK (including the runner's preinstalled .NET 11).
+          cat > global.json <<'EOF'
+          {
+            "sdk": {
+              "version": "10.0.100",
+              "rollForward": "disable",
+              "allowPrerelease": false
+            }
+          }
+          EOF
+          dotnet --info
+          test "$(dotnet --version)" = '10.0.100'
           brew install cmake ninja pkg-config icu4c
           dotnet workload install ios --version 10.0.100
           test "$(uname -m)" = arm64

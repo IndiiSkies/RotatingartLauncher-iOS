@@ -61,6 +61,12 @@ The workflow uses an Apple Silicon `macos-15` runner, .NET SDK/workload set
 set the repository variable `PREVIEW_XCODE_VERSION` to an installed compatible
 26.0 version. Update the SDK/workload and Xcode together for other versions.
 
+CI writes a workspace `global.json` pinning SDK 10.0.100 with roll-forward
+disabled and checks the selected version before installing workloads. Installing
+an SDK with `setup-dotnet` alone does not prevent the CLI from selecting a newer
+SDK already on the runner. The pin applies to subsequent builds in this job;
+local SDK selection is unchanged.
+
 CoreCLR is built from the pinned source using the existing iOS JIT scripts.
 Its staged framework is cached by runner architecture, Xcode selection and
 runtime build/patch scripts. The managed and native launcher hosts are rebuilt
