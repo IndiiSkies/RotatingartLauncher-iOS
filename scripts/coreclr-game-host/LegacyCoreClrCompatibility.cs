@@ -12,6 +12,30 @@ internal static unsafe class LegacyCoreClrCompatibility
     [DllImport("__Internal", EntryPoint = "RAL_CoreClrPatchData")]
     private static extern int PatchData(byte* destination, byte* expected, byte* replacement, nuint length);
 
+    internal static bool RepairMarbleSlabHook(Assembly assembly, string path)
+    {
+        var method = MarbleSlabMethod(assembly);
+        using var stream = File.OpenRead(path);
+        using var pe = new PEReader(stream);
+        var definition = pe.GetMetadataReader().GetMethodDefinition(
+            (MethodDefinitionHandle)MetadataTokens.Handle(method.MetadataToken));
+        var original = pe.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes()!;
+        // The hook erases the private Slab struct to System.ValueType. Its
+        // wrapper must box Slab before Invoke, even when no hook is installed:
+        // CoreCLR validates both branches while compiling the wrapper.
+        if (original.Length != 0x41 || original[0x0d] != 0x74 || original[0x12] != 0x02 ||
+            original[0x13] != 0xfe || original[0x14] != 0x09 ||
+            original[0x15] != 1 || original[0x16] != 0 || original[0x23] != 0x6f)
+            throw new NotSupportedException("The Legacy marble hook is not the pinned preparation layout.");
+        var replacement = (byte[])original.Clone();
+        replacement.AsSpan(0x0d, 10).Clear();
+        replacement[0x0d] = 0x02; // ldarg.0 (this)
+        replacement[0x0e] = 0x03; // ldarg.1 (Slab)
+        replacement[0x0f] = 0x8c; // box Slab
+        BitConverter.TryWriteBytes(replacement.AsSpan(0x10, 4), method.GetParameters()[0].ParameterType.MetadataToken);
+        return PatchMethod(assembly, pe, definition, original, replacement);
+    }
+
     internal static bool RepairActiveSoundHook(Assembly assembly, string path)
     {
         var method = assembly.GetType("Terraria.Main", true)!.GetMethod("GetActiveSound",
@@ -105,6 +129,8 @@ internal static unsafe class LegacyCoreClrCompatibility
             var assembly = context.LoadFromAssemblyPath(path);
             RepairArchiveCache(assembly, path);
             RepairActiveSoundHook(assembly, path);
+            RepairMarbleSlabHook(assembly, path);
+            RuntimeHelpers.PrepareMethod(MarbleSlabMethod(assembly).MethodHandle);
             RuntimeHelpers.PrepareMethod(assembly.GetType("Terraria.Main", true)!.GetMethod("GetActiveSound",
                 BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.MethodHandle);
             var method = CacheMethod(assembly);
@@ -123,6 +149,10 @@ internal static unsafe class LegacyCoreClrCompatibility
 
     private static MethodInfo CacheMethod(Assembly assembly) =>
         assembly.GetType("Terraria.ModLoader.Core.TmodFile", true)!.GetMethod("CacheFiles",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+    private static MethodInfo MarbleSlabMethod(Assembly assembly) =>
+        assembly.GetType("Terraria.GameContent.Biomes.MarbleBiome", true)!.GetMethod("PlaceSlab",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
 
     private static int FileOffset(PEHeaders headers, int rva)

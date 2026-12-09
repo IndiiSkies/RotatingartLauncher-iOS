@@ -64,6 +64,8 @@ public static unsafe class CoreClrGameHost
                 NativeLog("applied in-memory Legacy archive-cache stack correction");
             if (LegacyCoreClrCompatibility.RepairActiveSoundHook(assembly, request.AssemblyPath))
                 NativeLog("applied in-memory Legacy sound-hook boxing correction");
+            if (LegacyCoreClrCompatibility.RepairMarbleSlabHook(assembly, request.AssemblyPath))
+                NativeLog("applied in-memory Legacy marble-slab hook boxing correction");
             using var reflection = context.EnterContextualReflection();
             update = TerrariaCompatibility.TrackDrawable(assembly, request.Performance, request.Hdr);
             scene = TerrariaCompatibility.TrackTouchScene(assembly);

@@ -240,11 +240,12 @@ The iOS runtime patch also strips PAC from unwound instruction pointers using
 the hardware's address layout. The desktop mask leaves PAC bits on this device.
 These checks validate the runtime, not game compatibility or rendering.
 
-The CoreCLR host also corrects two invalid IL sequences in the pinned prepared
-Legacy image in memory: the archive-cache stack merge and the sound hook's
-missing `SlotId` boxing. The sound hook and its original fallback remain active.
+The CoreCLR host also corrects three invalid IL sequences in the pinned prepared
+Legacy image in memory: the archive-cache stack merge, the sound hook's missing
+`SlotId` boxing and the Marble world-generation hook's missing `Slab` boxing.
+The hooks and their original fallbacks remain active.
 The image on disk, streaming implementation and Mono/JITless path are unchanged.
-The device self-test compiles both corrected methods against the real imported
+The device self-test compiles all three corrected methods against the real imported
 game without opening archives or modifying saves.
 Other Legacy hooks and individual mods still require device compatibility checks.
 
