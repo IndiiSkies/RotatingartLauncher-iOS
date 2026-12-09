@@ -70,7 +70,7 @@ jobs:
       - name: Build pinned CoreCLR runtime
         if: steps.coreclr.outputs.cache-hit != 'true'
         run: |
-          bash scripts/build-coreclr-ios-jit.sh -numproc 2
+          bash scripts/build-coreclr-ios-jit.sh -maxcpucount:2
           bash scripts/stage-coreclr-experiment.sh
       # Always rebuild the host from this commit, including on a framework cache hit.
       - name: Refresh native and managed JIT hosts
