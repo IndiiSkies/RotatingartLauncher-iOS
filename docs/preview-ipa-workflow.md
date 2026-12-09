@@ -50,8 +50,11 @@ and stay at or below 300,000,000 bytes. The game-free IPA is checked separately
 for the absence of bundled games and profiles.
 
 No additional repository secrets are needed: the download uses the built-in
-`GITHUB_TOKEN` with read access; only the separate publishing job has
-`contents: write`. Fork pull requests do not run this workflow. A missing or
+`GITHUB_TOKEN`. Both the build and publishing jobs require `contents: write`:
+GitHub only exposes draft releases to callers with push access, so a read-only
+build token reports `release not found` even when the draft exists. Checkout
+does not persist credentials. Keep the input release as a draft.
+Fork pull requests do not run this workflow. A missing or
 incorrect seed input fails the build before compiling the runtime.
 
 ## Toolchain and caching

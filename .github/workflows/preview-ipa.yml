@@ -11,6 +11,9 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    # GitHub only exposes draft releases to callers with push access.
+    permissions:
+      contents: write
     timeout-minutes: 180
     env:
       DOTNET_NOLOGO: '1'
@@ -54,7 +57,7 @@ jobs:
           mkdir -p .artifacts/preview-inputs
           gh release download preview-build-inputs \
             --pattern 'preview-base.ipa' --dir .artifacts/preview-inputs || {
-              echo '::error::Upload the pinned Preview IPA as preview-base.ipa to the draft release preview-build-inputs. See docs/preview-ipa-workflow.md.'
+              echo '::error::Cannot download preview-base.ipa from draft release preview-build-inputs. Verify the release/asset exists and this job has contents: write (draft releases require push access). See docs/preview-ipa-workflow.md.'
               exit 1
             }
           python3 scripts/package-preview-prerelease.py --verify-input .artifacts/preview-inputs/preview-base.ipa
