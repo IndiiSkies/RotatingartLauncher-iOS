@@ -13,8 +13,10 @@ if [[ ! -f "$archive" ]]; then
     mv "$archive.partial" "$archive"
 fi
 echo "$archive_sha  $archive" | shasum -a 256 --check >&2
-if [[ ! -f "$source_dir/.ral-extracted" ]]; then
-    tar -xzf "$archive" -C "$work" --exclude='*/src/tests' --exclude='*/tests'
-    touch "$source_dir/.ral-extracted"
+# Production generators link shared source files from tests directories.
+# Use a new marker so existing, previously pruned extractions are repaired too.
+if [[ ! -f "$source_dir/.ral-extracted-complete" ]]; then
+    tar -xzf "$archive" -C "$work"
+    touch "$source_dir/.ral-extracted-complete"
 fi
 printf '%s\n' "$source_dir"
