@@ -19,6 +19,8 @@ commit as their target. Branch names are not used as shell commands or release
 tags. Pushes to tags do not trigger another build. Builds are not canceled when
 another commit arrives, so each successful branch push gets its own prerelease.
 The workflow can also be started manually from Actions.
+Checkout explicitly skips submodules, including `website`; the IPA build does
+not require website sources or submodule credentials.
 
 ## One-time bundled-game input
 
