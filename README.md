@@ -40,7 +40,9 @@ Select a game in the library and tap **Controls** before playing. The launcher s
 - Using a physical keyboard, mouse, or trackpad hides the touch controls. Touch the game screen to show them again. An active touch gesture keeps the controls visible until that gesture ends.
 - Terraria and tModLoader request the iOS keyboard when a game text field is active. Tap the keyboard icon at the bottom left to open it manually. Tap the icon above the keyboard to dismiss it.
 
-The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses native resolution with Metal on the simulator, 50% with OpenGL ES on the simulator, and 75% on physical devices. Select **Native** to use the full device resolution at any time. tModLoader’s **Performance mode** defaults to On and uses 50% under **Automatic**, skips frames when needed, and reduces water and background effects. Explicit render-scale selections take priority. Touch and pointer coordinates follow the window at every scale.
+The supported Terraria build requests landscape and resizes its backbuffer to the selected drawable size after loading. In **Controls → Render scale**, **Automatic** uses native resolution with Metal on the simulator, 50% with OpenGL ES on the simulator, and 75% on physical devices. Percentage presets use the screen’s native pixel density in both JIT and JITless. The **Native** preset uses that full density; use **Custom…** for a fixed absolute scale. tModLoader’s **Performance mode** defaults to On and uses 50% under **Automatic**, skips frames when needed, and reduces water and background effects. Explicit render-scale selections take priority. Touch and pointer coordinates follow the window at every scale.
+
+Choose **Render scale → Custom…** for an exact scale from **0.5× to 3× pixels per UIKit point**, applied next game launch. For example, 1× renders an 844 × 390-point window at 844 × 390 pixels; 3× renders it at 2532 × 1170. Custom scale overrides the screen's starting scale and performance-mode automatic selection. Higher scales increase graphics memory use. On a 3× screen, 50% means 1.5× and 75% means 2.25× in both runtime modes; Custom 0.5× always means 0.5 pixels per point.
 
 **Graphics backend → Automatic** selects Metal for the supported Terraria build when the GPU meets the required Metal family check. The launcher enables SDL's Metal backend on Apple2-capable iOS simulators for Terraria. **OpenGL ES** remains available as a manual compatibility option.
 
@@ -167,3 +169,101 @@ font-only or eager vanilla loading. [Project guidance](AGENTS.md) and the
 [baseline manifest](scripts/legacy-baseline.json) define the required binaries.
 Private IPAs must pass `python3 scripts/verify-legacy-baseline.py <ipa>` and stay
 at or below 300,000,000 bytes. Graphics and compressed audio remain unchanged.
+
+## Experimental CoreCLR JIT backend
+
+For the macOS development companion, see
+[Preview Dev JIT](dev-jit-companion/README.md). It provides a device picker,
+automatic debugger attachment and JIT status without using Terminal. It is
+separate from the released desktop companion and the planned AltServer release
+activation path.
+
+The launcher UI and existing JITless game path retain the installed .NET 10 Mono
+runtime. An opt-in, separate CoreCLR game backend is being developed against
+upstream .NET 10.0.14. It uses distinct RX and writable Mach mappings; a C-only
+hosting boundary prevents managed objects from crossing between garbage
+collectors. No tmlpocket2 code is imported. The pinned game binaries and streaming
+behavior remain unchanged.
+
+Build the runtime with `bash scripts/build-coreclr-ios-jit.sh`, then stage the
+backend with `bash scripts/stage-coreclr-experiment.sh`. Pass an absolute
+`RALCoreClrExperimentDirectory` pointing to `.artifacts/coreclr-experiment`
+and a separate `--artifacts-path` when building the iOS launcher. The experiment
+requires signing nested native libraries as well as the app.
+
+Use **Release configuration** for the private launcher, including development
+JIT builds, to preserve the optimized Mono/JITless configuration:
+
+```sh
+dotnet build RotatingArtLauncher.iOS.csproj -c Release -r ios-arm64 \
+  --artifacts-path .artifacts/coreclr-release \
+  -p:RALCoreClrExperimentDirectory="$PWD/.artifacts/coreclr-experiment" \
+  -p:EnableCodeSigning=false
+```
+
+Sign the resulting app with the development provisioning profile before using
+the companion. Native debugger attachment for CoreCLR does not require enabling
+Mono's managed debugger or using a Debug launcher build.
+
+Staging precompiles the matching iOS CoreLib with checksum-pinned Crossgen2
+10.0.14 on Apple Silicon. Its executable sections use 16 KB alignment and are
+authorized after relocation; the game, mods and emitted methods retain JIT.
+The runtime reuses a 64 MiB executable address pool authorized once at startup,
+so ordinary method compilation does not pause the process for each allocation.
+The authorization adds a noticeable cold-start cost. Use USB for the debugger:
+Wi-Fi round trips can make cold startup take many minutes.
+
+CoreCLR's managed heap has a hard limit derived from the current iOS process
+memory budget, leaving space for Metal, Mono/UIKit, native JIT allocations and
+code mappings. Each method is compiled once with full optimization; tiered
+compilation, PGO and on-stack replacement are disabled. This avoids retaining
+slow quick-JIT code or compiling a second code version in the background, at
+the cost of more compilation work on first use. The host writes bounded per-session
+telemetry to `Logs/ral-coreclr-memory.log` beside the game's client log.
+After a JIT game has started, restart Preview before playing again or switching
+runtimes. Switching to JIT after a JITless game also requires a fresh process;
+otherwise retained game assemblies and event handlers can multiply memory use
+and bind mods to stale state. Repeated JITless play retains its baseline behavior.
+
+For the device self-test, launch the experimental app suspended with
+`--ral-coreclr-self-test`, create an LLDB target using its local executable,
+import `scripts/coreclr_ios_jit.py`, attach, then continue. Keep LLDB attached.
+The backend fails closed if its RX allocations are not acknowledged by the
+helper. The self-test must return 42 from freshly emitted, compiled managed code.
+A debugger flag or successful interpreter execution alone does not establish JIT.
+
+The iPhone 13 capability test passes compiled dynamic code, named cultures,
+direct and reflected exception handling, and a forced compacting collection.
+The iOS runtime patch also strips PAC from unwound instruction pointers using
+the hardware's address layout. The desktop mask leaves PAC bits on this device.
+These checks validate the runtime, not game compatibility or rendering.
+
+The CoreCLR host also corrects two invalid IL sequences in the pinned prepared
+Legacy image in memory: the archive-cache stack merge and the sound hook's
+missing `SlotId` boxing. The sound hook and its original fallback remain active.
+The image on disk, streaming implementation and Mono/JITless path are unchanged.
+The device self-test compiles both corrected methods against the real imported
+game without opening archives or modifying saves.
+Other Legacy hooks and individual mods still require device compatibility checks.
+
+The experimental Controls screen offers `Runtime: JITless` (default) or `JIT`
+for Legacy. The launcher also has **JIT** and **JITless** buttons at the top,
+which update those same settings for the imported Legacy games. A separate pill
+reports whether the Mac helper can currently authorize executable memory;
+selecting JIT alone does not enable it. For an unattended development launch, use the same suspended launch
+and debugger procedure with `--ral-coreclr-game-test`; this selects Legacy for
+that process without changing its saved runtime preference. Pass
+`process handle -p true -s false -n false SIGSEGV SIGBUS SIGPIPE SIGUSR1 SIGUSR2 SIGKILL` before continuing.
+The helper must remain attached while the game allocates executable pages.
+`python3 scripts/run-coreclr-ios-jit.py --device <CoreDevice-ID> --app <signed.app>`
+automates suspended launch and attachment for an already installed matching app.
+Wait for the attachment stop at dyld, then enter `continue`. CoreDevice attachment
+is asynchronous; automatically continuing from startup commands can race it.
+Add `--mode self-test` or `--mode game-test` for the development checks above.
+
+On the iPhone 13, the experimental backend loads the Legacy mod pack and enters
+a world. After the in-memory IL corrections, the user verified movement, hotbar
+selection, all six action buttons and the pause menu. The JITless backend remains
+the default. Cold startup still includes debugger authorization (about 22 seconds
+over the tested USB connection), and the helper must remain attached. Broader
+gameplay and mod compatibility testing remains open. This is not a JIT release.

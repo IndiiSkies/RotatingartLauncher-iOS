@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RAL.CoreClrHost</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);RAL_CORECLR_HOST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../GameLoadContext.cs" Link="GameLoadContext.cs" />
+    <Compile Include="../../TerrariaCompatibility.cs" Link="TerrariaCompatibility.cs" />
+    <Compile Include="../../CoreClrGameProtocol.cs" Link="CoreClrGameProtocol.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

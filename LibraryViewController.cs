@@ -9,6 +9,13 @@ internal sealed class LibraryViewController : UITableViewController
     private IReadOnlyList<GameEntry> games = [];
     private UIDocumentPickerViewController? picker;
     private bool busy;
+    private UILabel runtimeStatus = null!, runtimeNote = null!;
+    private UIView runtimePill = null!;
+    private UIButton jitButton = null!, jitlessButton = null!;
+    private NSTimer? runtimeTimer;
+#if RAL_CORECLR_EXPERIMENT
+    private bool jitTestLaunched;
+#endif
     private static string LauncherTitle => NSBundle.MainBundle.InfoDictionary?["CFBundleDisplayName"]?.ToString() ?? "Ather2D";
 
     public LibraryViewController() : base(UITableViewStyle.InsetGrouped) { }
@@ -22,6 +29,7 @@ internal sealed class LibraryViewController : UITableViewController
         NavigationItem.RightBarButtonItem.AccessibilityLabel = "Import game folder";
         NavigationItem.LeftBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Refresh, (_, _) => RefreshLibrary());
         NavigationItem.LeftBarButtonItem.AccessibilityLabel = "Refresh library";
+        AddRuntimeControls();
         var info = UIButton.FromType(UIButtonType.InfoLight);
         info.AccessibilityLabel = "About " + LauncherTitle;
         info.TranslatesAutoresizingMaskIntoConstraints = false;
@@ -41,13 +49,146 @@ internal sealed class LibraryViewController : UITableViewController
     {
         base.ViewWillAppear(animated);
         Reload();
+        runtimeTimer?.Invalidate();
+        runtimeTimer = NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(3), _ => UpdateRuntimeControls());
+    }
+
+    public override void ViewWillDisappear(bool animated)
+    {
+        runtimeTimer?.Invalidate();
+        runtimeTimer = null;
+        base.ViewWillDisappear(animated);
+    }
+
+    public override void ViewDidLayoutSubviews()
+    {
+        base.ViewDidLayoutSubviews();
+        if (TableView.TableHeaderView is not { } header || runtimeNote is null) return;
+        var width = TableView.Bounds.Width;
+        var noteHeight = runtimeNote.SizeThatFits(new CoreGraphics.CGSize(Math.Max(1, (double)width - 40), 1000)).Height;
+        var height = 88 + Math.Max(28, (double)UIFont.PreferredHeadline.LineHeight) + noteHeight;
+        if (Math.Abs((double)(header.Frame.Height - height)) < 1 && header.Frame.Width == width) return;
+        header.Frame = new CoreGraphics.CGRect(0, 0, width, height);
+        TableView.TableHeaderView = header;
+    }
+
+    private void AddRuntimeControls()
+    {
+        var header = new UIView(new CoreGraphics.CGRect(0, 0, TableView.Bounds.Width, 144));
+        var title = new UILabel { Text = "Game runtime", Font = UIFont.PreferredHeadline, AdjustsFontForContentSizeCategory = true };
+        runtimeStatus = new UILabel { Font = UIFont.SystemFontOfSize(12, UIFontWeight.Semibold) };
+        runtimePill = new UIView();
+        runtimePill.Layer.CornerRadius = 14;
+        runtimeStatus.TranslatesAutoresizingMaskIntoConstraints = false;
+        runtimePill.AddSubview(runtimeStatus);
+        NSLayoutConstraint.ActivateConstraints([
+            runtimeStatus.LeadingAnchor.ConstraintEqualTo(runtimePill.LeadingAnchor, 12),
+            runtimeStatus.TrailingAnchor.ConstraintEqualTo(runtimePill.TrailingAnchor, -12),
+            runtimeStatus.CenterYAnchor.ConstraintEqualTo(runtimePill.CenterYAnchor),
+            runtimePill.HeightAnchor.ConstraintEqualTo(28)
+        ]);
+        var top = new UIStackView([title, runtimePill]) { Axis = UILayoutConstraintAxis.Horizontal, Alignment = UIStackViewAlignment.Center, Spacing = 12 };
+        title.SetContentHuggingPriority(249, UILayoutConstraintAxis.Horizontal);
+        runtimePill.SetContentHuggingPriority(251, UILayoutConstraintAxis.Horizontal);
+        runtimeStatus.SetContentCompressionResistancePriority(1000, UILayoutConstraintAxis.Horizontal);
+        jitButton = UIButton.FromType(UIButtonType.System);
+        jitlessButton = UIButton.FromType(UIButtonType.System);
+        jitButton.TouchUpInside += (_, _) => SelectRuntime("JIT");
+        jitlessButton.TouchUpInside += (_, _) => SelectRuntime("JITless");
+        var buttons = new UIStackView([jitButton, jitlessButton])
+        { Axis = UILayoutConstraintAxis.Horizontal, Distribution = UIStackViewDistribution.FillEqually, Spacing = 10 };
+        buttons.HeightAnchor.ConstraintEqualTo(44).Active = true;
+        runtimeNote = new UILabel { Font = UIFont.PreferredCaption1, AdjustsFontForContentSizeCategory = true, TextColor = UIColor.SecondaryLabel, Lines = 2 };
+        var stack = new UIStackView([top, buttons, runtimeNote])
+        { Axis = UILayoutConstraintAxis.Vertical, Spacing = 10, TranslatesAutoresizingMaskIntoConstraints = false };
+        header.AddSubview(stack);
+        NSLayoutConstraint.ActivateConstraints([
+            stack.LeadingAnchor.ConstraintEqualTo(header.LeadingAnchor, 20),
+            stack.TrailingAnchor.ConstraintEqualTo(header.TrailingAnchor, -20),
+            stack.TopAnchor.ConstraintEqualTo(header.TopAnchor, 8)
+        ]);
+        TableView.TableHeaderView = header;
+    }
+
+    private void SelectRuntime(string mode)
+    {
+        try
+        {
+            foreach (var game in games.Where(game => TModLoaderCompatibility.IsLegacy(game.AssemblyPath)))
+                InputProfile.Load(game).Save("Runtime", mode);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage("Couldn’t save runtime", error.Message);
+        }
+        UpdateRuntimeControls();
+    }
+
+    private void UpdateRuntimeControls()
+    {
+        if (runtimeStatus is null || busy) return;
+        var supported = games.Where(game => TModLoaderCompatibility.IsLegacy(game.AssemblyPath)).ToArray();
+        string? selected;
+        try
+        {
+            var modes = supported.Select(game => InputProfile.Load(game).Get("Runtime", "JITless")).Distinct().ToArray();
+            selected = modes.Length == 1 ? modes[0] : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            runtimeNote.Text = "Couldn’t read the saved runtime.";
+            return;
+        }
+        var enabled = false;
+        var available = false;
+#if RAL_CORECLR_EXPERIMENT
+        available = true;
+        enabled = UIApplication.SharedApplication.ApplicationState == UIApplicationState.Active && CoreClrRuntime.IsJitEnabled;
+#endif
+        if (!available && supported.Length > 0) selected = "JITless";
+        runtimeStatus.Text = enabled ? "● JIT enabled" : "● JIT disabled";
+        runtimeStatus.AccessibilityLabel = enabled ? "JIT enabled" : "JIT disabled";
+        runtimeStatus.TextColor = enabled ? UIColor.SystemGreen : UIColor.SecondaryLabel;
+        runtimePill.BackgroundColor = enabled ? UIColor.SystemGreen.ColorWithAlpha(0.12f) : UIColor.TertiarySystemFill;
+        ConfigureRuntimeButton(jitButton, "JIT", selected == "JIT", available && supported.Length > 0);
+        ConfigureRuntimeButton(jitlessButton, "JITless", selected == "JITless", supported.Length > 0);
+        runtimeNote.Text = supported.Length == 0 ? "Import a Legacy game to choose its runtime." :
+            !available ? "This build supports JITless play." :
+            selected == "JIT" && !enabled ? "JIT selected. Connect the Mac JIT helper before playing." :
+            selected is null ? "Choose a runtime for your Legacy games." : $"Legacy games will use {selected}.";
+        View?.SetNeedsLayout();
+    }
+
+    private static void ConfigureRuntimeButton(UIButton button, string title, bool selected, bool enabled)
+    {
+        var configuration = selected ? UIButtonConfiguration.FilledButtonConfiguration : UIButtonConfiguration.TintedButtonConfiguration;
+        configuration.Title = title;
+        configuration.CornerStyle = UIButtonConfigurationCornerStyle.Capsule;
+        if (selected) { configuration.Image = UIImage.GetSystemImage("checkmark"); configuration.ImagePadding = 6; }
+        button.Configuration = configuration;
+        button.Enabled = enabled;
+        button.AccessibilityLabel = title + (selected ? ", selected" : "");
+        button.AccessibilityTraits = UIAccessibilityTrait.Button | (selected ? UIAccessibilityTrait.Selected : 0);
     }
 
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
+#if RAL_CORECLR_EXPERIMENT
+        if (CoreClrRuntime.GameTestRequested)
+            CoreClrRuntime.Trace($"library ready: {games.Count} games; pending bundled install={GameLibrary.HasBundledGamesToInstall()}");
+#endif
         if (GameLibrary.HasBundledGamesToInstall())
             RefreshLibrary();
+#if RAL_CORECLR_EXPERIMENT
+        else if (!jitTestLaunched && CoreClrRuntime.GameTestRequested)
+        {
+            jitTestLaunched = true;
+            var legacy = games.FirstOrDefault(game => TModLoaderCompatibility.IsLegacy(game.AssemblyPath));
+            if (legacy is not null) BeginLaunch(legacy);
+            else CoreClrRuntime.Trace("No prepared Legacy game was found for the JIT launch test.");
+        }
+#endif
     }
 
     private async void RefreshLibrary()
@@ -116,7 +257,11 @@ internal sealed class LibraryViewController : UITableViewController
             try
             {
                 NavigationController?.PushViewController(new ControlsViewController(InputProfile.Load(game), game.UsesTerrariaDisplaySettings,
-                    TModLoaderCompatibility.IsLauncherGame(game.AssemblyPath)), true);
+                    TModLoaderCompatibility.IsLauncherGame(game.AssemblyPath)
+#if RAL_CORECLR_EXPERIMENT
+                    , jitSupported: TModLoaderCompatibility.IsLegacy(game.AssemblyPath)
+#endif
+                    ), true);
             }
             catch (IOException error)
             {
@@ -125,15 +270,20 @@ internal sealed class LibraryViewController : UITableViewController
         }));
         sheet.AddAction(UIAlertAction.Create("Play", UIAlertActionStyle.Default, _ =>
         {
-            SetBusy(true);
-            if (game.UsesTerrariaDisplaySettings)
-                View?.Window?.WindowScene?.RequestGeometryUpdate(
-                    new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Landscape),
-                    error => Console.Error.WriteLine(error.LocalizedDescription));
-            // Let UIKit dismiss the confirmation before SDL takes over the main thread.
-            NSTimer.CreateScheduledTimer(TimeSpan.FromMilliseconds(400), _ => Launch(game));
+            BeginLaunch(game);
         }));
         PresentViewController(sheet, true, null);
+    }
+
+    private void BeginLaunch(GameEntry game)
+    {
+        SetBusy(true);
+        if (game.UsesTerrariaDisplaySettings)
+            View?.Window?.WindowScene?.RequestGeometryUpdate(
+                new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Landscape),
+                error => Console.Error.WriteLine(error.LocalizedDescription));
+        // Let UIKit dismiss the confirmation before SDL takes over the main thread.
+        NSTimer.CreateScheduledTimer(TimeSpan.FromMilliseconds(400), _ => Launch(game));
     }
 
     private void Launch(GameEntry game)
@@ -154,6 +304,9 @@ internal sealed class LibraryViewController : UITableViewController
         }
         catch (Exception error)
         {
+#if RAL_CORECLR_EXPERIMENT
+            if (CoreClrRuntime.GameTestRequested) CoreClrRuntime.Trace(error.ToString());
+#endif
             Console.Error.WriteLine(error);
             messageTitle = $"{game.Title} stopped";
             message = error.GetBaseException().Message;
@@ -263,6 +416,7 @@ internal sealed class LibraryViewController : UITableViewController
             }
             : null;
         TableView.ReloadData();
+        UpdateRuntimeControls();
     }
 
     private void SetBusy(bool value)
@@ -271,6 +425,9 @@ internal sealed class LibraryViewController : UITableViewController
         NavigationItem.RightBarButtonItem!.Enabled = !value;
         NavigationItem.LeftBarButtonItem!.Enabled = !value;
         Title = value ? "Please wait…" : LauncherTitle;
+        jitButton.Enabled = !value;
+        jitlessButton.Enabled = !value;
+        if (!value) UpdateRuntimeControls();
     }
 
     private void ShowMessage(string title, string text)

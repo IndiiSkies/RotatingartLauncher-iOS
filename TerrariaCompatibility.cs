@@ -1,8 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Security.Cryptography;
+#if RAL_CORECLR_HOST
+using CGSize = RotatingArtLauncher.GameSurfaceSize;
+using UIEdgeInsets = RotatingArtLauncher.GameSurfaceInsets;
+#else
 using CoreGraphics;
 using UIKit;
+#endif
 
 namespace RotatingArtLauncher;
 
@@ -195,8 +200,12 @@ internal static class TerrariaCompatibility
         var waveQuality = preferPerformance ? main.GetField("WaveQuality", flags) : null;
         var background = preferPerformance ? main.GetField("BackgroundEnabled", flags) : null;
         var frameSkip = preferPerformance ? main.GetField("FrameSkipMode", flags) : null;
+#if RAL_CORECLR_HOST
+        var lowMemoryDevice = preferPerformance && !hdr && CoreClrGamePlatform.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
+#else
         var lowMemoryDevice = preferPerformance && !hdr && !ObjCRuntime.Runtime.Arch.Equals(ObjCRuntime.Arch.SIMULATOR) &&
             Foundation.NSProcessInfo.ProcessInfo.PhysicalMemory <= 4UL * 1024 * 1024 * 1024;
+#endif
         var lightingMode = lowMemoryDevice ? assembly.GetType("Terraria.Lighting")?.GetProperty("Mode", flags) : null;
         var lightingEveryFrame = lowMemoryDevice ? main.GetField("LightingEveryFrame", flags) : null;
         var gameZoom = lowMemoryDevice ? main.GetField("GameZoomTarget", flags) : null;

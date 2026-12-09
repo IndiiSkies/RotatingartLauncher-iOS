@@ -54,4 +54,22 @@
           Condition="'$(AppBundleDir)' != '' And Exists('$(AppBundleDir)')">
     <Exec Command="/usr/bin/xattr -dr com.apple.FinderInfo &quot;$(AppBundleDir)&quot; 2&gt;/dev/null || true" />
   </Target>
+  <PropertyGroup Condition="'$(RALCoreClrExperimentDirectory)' != ''">
+    <DefineConstants>$(DefineConstants);RAL_CORECLR_EXPERIMENT</DefineConstants>
+  </PropertyGroup>
+  <Target Name="ValidateCoreClrExperiment" BeforeTargets="PrepareForBuild" Condition="'$(RALCoreClrExperimentDirectory)' != ''">
+    <Error Condition="'$(RuntimeIdentifier)' != 'ios-arm64'" Text="The CoreCLR experiment requires ios-arm64." />
+    <Error Condition="'$(ArtifactsPath)' == ''" Text="Use a separate --artifacts-path for the CoreCLR experiment." />
+    <Error Condition="!Exists('$(RALCoreClrExperimentDirectory)/managed/System.Private.CoreLib.dll') Or !Exists('$(RALCoreClrExperimentDirectory)/native/libcoreclr.dylib')" Text="Stage the matching CoreCLR runtime before building the experiment." />
+    <Error Condition="'$(TerrariaAotDirectory)' != ''" Text="Do not combine the CoreCLR experiment with the separate Terraria AOT experiment." />
+  </Target>
+  <ItemGroup Condition="'$(RALCoreClrExperimentDirectory)' != ''">
+    <NativeReference Include="$(RALCoreClrExperimentDirectory)/libralcoreclrhost.a">
+      <Kind>Static</Kind>
+      <ForceLoad>true</ForceLoad>
+    </NativeReference>
+    <BundleResource Include="$(RALCoreClrExperimentDirectory)/managed/*.dll" LogicalName="Assets/CoreCLR/%(Filename)%(Extension)" />
+    <BundleResource Include="$(RALCoreClrExperimentDirectory)/managed/*.TXT" LogicalName="Assets/CoreCLR/%(Filename)%(Extension)" />
+    <BundleResource Include="$(RALCoreClrExperimentDirectory)/native/*.dylib" LogicalName="Frameworks/CoreCLR/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

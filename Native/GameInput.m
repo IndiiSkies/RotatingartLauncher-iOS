@@ -217,10 +217,29 @@ SDL_DECLSPEC double RAL_HDRCurrentHeadroom(void)
     return screen ? screen.currentEDRHeadroom : 1.0;
 }
 
+SDL_DECLSPEC double RAL_NativeScreenScale(void)
+{
+    UIScreen *screen = RAL_GameScreen() ?: UIScreen.mainScreen;
+    return screen ? screen.nativeScale : 1.0;
+}
+
 double RAL_UIKitRenderScale(void)
 {
     const char *value = SDL_GetHint("RAL_RENDER_SCALE");
     return value ? SDL_clamp(SDL_atof(value), 0.5, 1.0) : 1.0;
+}
+
+double RAL_UIKitEffectiveScale(double screenScale)
+{
+    const char *value = SDL_GetHint("RAL_RENDER_SCALE_ABSOLUTE");
+    double absolute = value ? SDL_atof(value) : 0;
+    if (absolute >= 0.5 && absolute <= 3.0) return absolute;
+    value = SDL_GetHint("RAL_RENDER_NATIVE_SCALE");
+    double nativeScale = value ? SDL_atof(value) : 0;
+    // FNA's high-density window flag can differ between managed runtimes.
+    // Launcher percentages are relative to the same physical screen in both.
+    if (nativeScale >= 1.0 && nativeScale <= 4.0) screenScale = nativeScale;
+    return screenScale * RAL_UIKitRenderScale();
 }
 
 static Uint32 frameSerial;

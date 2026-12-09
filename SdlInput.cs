@@ -4,6 +4,9 @@ namespace RotatingArtLauncher;
 
 internal static class SdlInput
 {
+    [DllImport("__Internal", EntryPoint = "RAL_NativeScreenScale")]
+    internal static extern double NativeScreenScale();
+
     [DllImport("__Internal", EntryPoint = "RAL_HDRPotentialHeadroom")]
     internal static extern double HdrPotentialHeadroom();
 
